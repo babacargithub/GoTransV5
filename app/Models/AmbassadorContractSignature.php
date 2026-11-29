@@ -25,6 +25,7 @@ class AmbassadorContractSignature extends Model
         'confirmed_phone_number',
         'ip_address',
         'user_agent',
+        'recorded_by_user_id',
         'signed_at',
     ];
 
@@ -41,6 +42,14 @@ class AmbassadorContractSignature extends Model
     public function ambassador(): BelongsTo
     {
         return $this->belongsTo(Ambassador::class);
+    }
+
+    /**
+     * The back-office user who marked the contract as signed for the ambassador; null for an online signature.
+     */
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by_user_id');
     }
 
     public function document(): BelongsTo

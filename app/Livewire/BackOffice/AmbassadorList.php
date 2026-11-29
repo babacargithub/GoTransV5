@@ -9,6 +9,7 @@ use App\Models\Ambassador;
 use App\Models\AmbassadorAbility;
 use App\Models\AmbassadorRewardRule;
 use App\Models\User;
+use App\Services\AmbassadorContractSigningService;
 use App\Services\AmbassadorEarningService;
 use App\Services\AmbassadorService;
 use App\Services\NotificationService;
@@ -148,6 +149,7 @@ class AmbassadorList extends Component
             'approve' => PermissionName::ApproveAmbassador->allowedForCurrentUser(),
             'suspend' => PermissionName::SuspendAmbassador->allowedForCurrentUser(),
             'delete' => PermissionName::DeleteAmbassador->allowedForCurrentUser(),
+            'markContractSigned' => PermissionName::MarkAmbassadorContractSigned->allowedForCurrentUser(),
             'recordPromotion' => PermissionName::RecordAmbassadorPromotionRewards->allowedForCurrentUser(),
         ];
     }
@@ -357,6 +359,20 @@ class AmbassadorList extends Component
         }
 
         $this->runLifecycleAction(fn (): string => "L'ambassadeur « {$ambassadorService->reactivateAmbassador(Ambassador::findOrFail($ambassadorId))->full_name} » a été réactivé.");
+    }
+
+    public function markContractAsSigned(int $ambassadorId, AmbassadorContractSigningService $contractSigningService): void
+    {
+        if (! $this->allowed(PermissionName::MarkAmbassadorContractSigned)) {
+            return;
+        }
+
+        $this->runLifecycleAction(function () use ($contractSigningService, $ambassadorId): string {
+            $ambassador = Ambassador::findOrFail($ambassadorId);
+            $contractSigningService->markAsSignedByAdministrator($ambassador, auth()->user());
+
+            return "Le contrat de « {$ambassador->full_name} » a été marqué comme signé.";
+        });
     }
 
     public function askToDeleteAmbassador(int $ambassadorId): void

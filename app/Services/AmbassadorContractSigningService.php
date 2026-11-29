@@ -6,6 +6,7 @@ use App\Enums\AmbassadorProgramDocumentType;
 use App\Models\Ambassador;
 use App\Models\AmbassadorContractSignature;
 use App\Models\AmbassadorProgramDocument;
+use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +139,38 @@ class AmbassadorContractSigningService
                 'signed_at' => now(),
             ],
         ));
+    }
+
+    /**
+     * Records the signature of an ambassador who signed outside the app (on paper or in person). The current contract
+     * text is stored as the signed text, like an online signature, and the back-office user who did it is kept as evidence.
+     *
+     * @throws DomainException when the ambassador already signed or no contract is published
+     */
+    public function markAsSignedByAdministrator(Ambassador $ambassador, User $administrator): AmbassadorContractSignature
+    {
+        if ($ambassador->hasSignedContract()) {
+            throw new DomainException('Cet ambassadeur a déjà signé son contrat.');
+        }
+
+        $currentContract = $this->currentContract();
+
+        if ($currentContract === null) {
+            throw new DomainException('Aucun contrat n\'est publié.');
+        }
+
+        $signedContractText = $this->renderContractFor($currentContract, $ambassador);
+
+        return AmbassadorContractSignature::query()->create([
+            'ambassador_id' => $ambassador->id,
+            'contract_document_id' => $currentContract->id,
+            'content_snapshot' => $signedContractText,
+            'content_sha256' => hash('sha256', $signedContractText),
+            'typed_full_name' => $ambassador->full_name,
+            'confirmed_phone_number' => $ambassador->phone_number,
+            'recorded_by_user_id' => $administrator->id,
+            'signed_at' => now(),
+        ]);
     }
 
     /**

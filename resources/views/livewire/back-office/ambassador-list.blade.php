@@ -109,6 +109,12 @@
                                         @endif
                                     @endif
 
+                                    @if ($this->abilities['markContractSigned'] && ! $ambassador->hasSignedContract() && ! in_array($ambassador->status, [\App\Enums\AmbassadorStatus::Invited, \App\Enums\AmbassadorStatus::PendingApproval, \App\Enums\AmbassadorStatus::Rejected], true))
+                                        <flux:tooltip content="Marquer le contrat comme signé">
+                                            <flux:button variant="filled" size="sm" icon="document-check" aria-label="Marquer le contrat de l'ambassadeur comme signé" wire:click="markContractAsSigned({{ $ambassador->id }})" wire:confirm="Marquer le contrat de cet ambassadeur comme signé (signature papier ou en personne) ?" />
+                                        </flux:tooltip>
+                                    @endif
+
                                     @if ($this->abilities['recordPromotion'] && $ambassador->status === \App\Enums\AmbassadorStatus::Active)
                                         <flux:tooltip content="Enregistrer un partage ou une vidéo">
                                             <flux:button variant="filled" size="sm" icon="video-camera" aria-label="Enregistrer un partage ou une vidéo de l'ambassadeur" wire:click="openPromotionReward({{ $ambassador->id }})" />
