@@ -161,7 +161,8 @@ class BusController extends Controller
         $bus->refresh();
         try {
             if ($bus->closed) {
-                app(NotificationService::class)->notifyManagerOfBusEvent('Bus '.$bus->full_name.' a été cloturé par currentUser');
+                app(NotificationService::class)->notifyManagerOfBusEvent('Bus '.$bus->full_name.' a été cloturé par '
+                    .$request->user()->name ?? $request->user()->username);
             }
         } catch (\Exception $e) {
         }
