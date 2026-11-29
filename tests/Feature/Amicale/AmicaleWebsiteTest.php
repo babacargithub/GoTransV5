@@ -45,6 +45,13 @@ class AmicaleWebsiteTest extends TestCase
             ->assertSee($this->amicaleSiteUrl('amicale-sciences', '/yobante'), false);
     }
 
+    public function test_www_redirects_permanently_to_the_public_domain_keeping_path_and_query(): void
+    {
+        $this->get('http://www.'.config('app.public_website_domain').'/yobante?utm_source=sms')
+            ->assertStatus(301)
+            ->assertRedirect('http://'.config('app.public_website_domain').'/yobante?utm_source=sms');
+    }
+
     public function test_an_unknown_subdomain_answers_404(): void
     {
         $this->get($this->amicaleSiteUrl('inconnue'))->assertNotFound();

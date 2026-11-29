@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * The host is a route parameter so both share the same routes: this middleware drops it from the action
  * arguments, pins it for URL generation (links stay on the amicale's site) and, on a subdomain, loads the
  * amicale and shares it with the views. An unknown or deactivated amicale answers 404.
+ *
+ * "www.{domain}" is not an amicale: it permanently redirects to the public domain, keeping path and query.
  */
 class ResolveAmicaleFromSubdomain
 {
@@ -23,6 +25,13 @@ class ResolveAmicaleFromSubdomain
 
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->getHost() === 'www.'.config('app.public_website_domain')) {
+            return redirect()->to(
+                $request->getScheme().'://'.config('app.public_website_domain').$request->getRequestUri(),
+                Response::HTTP_MOVED_PERMANENTLY,
+            );
+        }
+
         $request->route()->forgetParameter(self::HOST_ROUTE_PARAMETER);
         URL::defaults([self::HOST_ROUTE_PARAMETER => $request->getHost()]);
 
