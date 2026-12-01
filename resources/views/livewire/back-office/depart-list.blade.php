@@ -417,6 +417,10 @@
                     <flux:callout.text>Aucun client en liste d'attente pour ce départ.</flux:callout.text>
                 </flux:callout>
             @else
+                <flux:badge color="amber" class="self-start">
+                    {{ count($waitingCustomerRows) }} {{ count($waitingCustomerRows) > 1 ? 'clients en attente' : 'client en attente' }}
+                </flux:badge>
+
                 <div class="overflow-x-auto">
                     <flux:table>
                         <flux:table.columns>

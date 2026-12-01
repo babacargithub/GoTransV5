@@ -64,6 +64,7 @@ class DepartWaitingListTest extends TestCase
             ->assertSee('Bus Attente')
             ->assertSee('Bus complet')
             ->assertSee('20/11/2026 à 14:35')
+            ->assertSee('1 client en attente')
             ->assertDontSee($customerOfOtherDepart->full_name)
             ->call('closeWaitingCustomers')
             ->assertSet('showWaitingCustomersModal', false);

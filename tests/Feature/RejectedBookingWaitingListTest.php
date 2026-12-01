@@ -92,6 +92,20 @@ class RejectedBookingWaitingListTest extends TestCase
         $this->assertSame(WaitingCustomerService::REASON_BUS_FULL, $waitingCustomer->data['reason']);
     }
 
+    public function test_a_student_retrying_a_rejected_booking_is_not_duplicated_and_gets_a_fresh_booking_time(): void
+    {
+        $depart = $this->createDepartWithOneBus(isBusClosed: true);
+        $phoneNumber = '77'.random_int(1000000, 9999999);
+
+        $this->submitStudentBookingForm($depart, $phoneNumber);
+        WaitingCustomer::query()->where('depart_id', $depart->id)->update(['created_at' => now()->subDay()]);
+
+        $this->submitStudentBookingForm($depart, $phoneNumber);
+
+        $waitingCustomer = WaitingCustomer::query()->where('depart_id', $depart->id)->sole();
+        $this->assertTrue($waitingCustomer->created_at->isAfter(now()->subMinute()));
+    }
+
     public function test_a_student_whose_booking_is_accepted_is_not_recorded_on_the_waiting_list(): void
     {
         Http::fake();

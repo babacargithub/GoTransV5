@@ -912,8 +912,8 @@ class DepartList extends Component
 
     /**
      * Customers whose booking attempt failed (bus full/closed...) and who sit on the
-     * départ's waiting list, oldest attempt first. A customer who tried several times
-     * appears once per attempt, each with its own time.
+     * départ's waiting list, oldest first. Each customer appears once, with the time of
+     * their latest attempt.
      *
      * @return array<int, array{id: int, fullName: string, phoneNumber: string|null, busName: string|null, reasonLabel: string|null, bookedAt: string}>
      */
