@@ -20,10 +20,12 @@ use App\Models\Trajet;
 use App\Models\User;
 use App\Models\Vehicule;
 use App\Models\WaitingCustomer;
+use App\Services\WaitingCustomerService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class DepartController extends Controller
@@ -448,6 +450,26 @@ class DepartController extends Controller
 
         return response()->json(BookingForExportResource::collection($bookings));
 
+    }
+
+    /**
+     * Printable waiting list of a départ (browser print dialog -> "Enregistrer au format PDF"),
+     * same approach as the bookings export since no server-side PDF library is installed.
+     */
+    public function waitingCustomersExport(Depart $depart, WaitingCustomerService $waitingCustomerService): Response
+    {
+        $departLabel = $depart->identifier(with_trajet_prefix: true);
+        $waitingCustomerRows = $waitingCustomerService->waitingCustomerRowsForDepart($depart->id);
+
+        return response(view('back-office.exports.waiting-customers', [
+            'documentTitle' => 'Liste d\'attente — '.$departLabel,
+            'headerLines' => [
+                'Départ : '.$departLabel,
+                'Date : '.$depart->date->translatedFormat('d F Y à H:i'),
+            ],
+            'waitingCustomerRows' => $waitingCustomerRows,
+            'downloadFileName' => Str::slug('liste-attente-'.$departLabel).'.pdf',
+        ])->render())->header('Content-Type', 'text/html; charset=UTF-8');
     }
 
     public function getDataForDepartCreation()

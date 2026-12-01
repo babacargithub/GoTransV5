@@ -51,4 +51,36 @@ class WaitingCustomerService
 
         return $waitingCustomer;
     }
+
+    /**
+     * Waiting list of a départ as display rows, oldest booking time first. Shared by the
+     * waiting list dialog and its printable PDF export so both always show the same data.
+     *
+     * @return array<int, array{id: int, fullName: string, phoneNumber: string|null, busName: string|null, reasonLabel: string|null, bookedAt: string}>
+     */
+    public function waitingCustomerRowsForDepart(int $departId): array
+    {
+        $reasonLabels = [
+            self::REASON_BUS_FULL => 'Bus complet',
+            self::REASON_BUS_CLOSED => 'Bus clôturé',
+            self::REASON_DEPART_CLOSED => 'Départ clôturé',
+            self::REASON_NO_BUS_AVAILABLE => 'Aucun bus disponible',
+        ];
+
+        return WaitingCustomer::query()
+            ->where('depart_id', $departId)
+            ->with(['customer', 'bus'])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (WaitingCustomer $waitingCustomer): array => [
+                'id' => $waitingCustomer->id,
+                'fullName' => $waitingCustomer->customer?->full_name ?? 'Client supprimé',
+                'phoneNumber' => $waitingCustomer->customer?->phone_number,
+                'busName' => $waitingCustomer->bus?->name,
+                'reasonLabel' => $reasonLabels[$waitingCustomer->data['reason'] ?? null] ?? null,
+                'bookedAt' => $waitingCustomer->created_at->format('d/m/Y à H:i:s'),
+            ])
+            ->all();
+    }
 }

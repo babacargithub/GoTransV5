@@ -63,7 +63,7 @@ class DepartWaitingListTest extends TestCase
             ->assertSee($waitingCustomer->phone_number)
             ->assertSee('Bus Attente')
             ->assertSee('Bus complet')
-            ->assertSee('20/11/2026 à 14:35')
+            ->assertSee('20/11/2026 à 14:35:00')
             ->assertSee('1 client en attente')
             ->assertDontSee($customerOfOtherDepart->full_name)
             ->call('closeWaitingCustomers')
@@ -78,5 +78,25 @@ class DepartWaitingListTest extends TestCase
             ->test(DepartList::class)
             ->call('openWaitingCustomers', $depart->id)
             ->assertSee("Aucun client en liste d'attente pour ce départ.", false);
+    }
+
+    public function test_the_waiting_list_can_be_exported_as_a_printable_pdf_page(): void
+    {
+        $depart = $this->createDepart();
+        $waitingCustomer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diallo', 'phone_number' => '771110001']);
+        WaitingCustomer::create([
+            'customer_id' => $waitingCustomer->id,
+            'depart_id' => $depart->id,
+            'bus_id' => null,
+            'data' => ['reason' => WaitingCustomerService::REASON_BUS_CLOSED],
+        ])->forceFill(['created_at' => '2026-11-20 14:35:12'])->save();
+
+        $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.departs.waiting-customers-export', $depart))
+            ->assertOk()
+            ->assertSee($waitingCustomer->full_name)
+            ->assertSee('1 client en attente')
+            ->assertSee('Bus clôturé')
+            ->assertSee('20/11/2026 à 14:35:12');
     }
 }

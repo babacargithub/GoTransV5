@@ -10,7 +10,6 @@ use App\Models\Bus;
 use App\Models\Depart;
 use App\Models\DepartCostReport;
 use App\Models\Trajet;
-use App\Models\WaitingCustomer;
 use App\Services\BusService;
 use App\Services\DepartFeedbackService;
 use App\Services\WaitingCustomerService;
@@ -924,28 +923,7 @@ class DepartList extends Component
             return [];
         }
 
-        $reasonLabels = [
-            WaitingCustomerService::REASON_BUS_FULL => 'Bus complet',
-            WaitingCustomerService::REASON_BUS_CLOSED => 'Bus clôturé',
-            WaitingCustomerService::REASON_DEPART_CLOSED => 'Départ clôturé',
-            WaitingCustomerService::REASON_NO_BUS_AVAILABLE => 'Aucun bus disponible',
-        ];
-
-        return WaitingCustomer::query()
-            ->where('depart_id', $this->waitingCustomersDepartId)
-            ->with(['customer', 'bus'])
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (WaitingCustomer $waitingCustomer): array => [
-                'id' => $waitingCustomer->id,
-                'fullName' => $waitingCustomer->customer?->full_name ?? 'Client supprimé',
-                'phoneNumber' => $waitingCustomer->customer?->phone_number,
-                'busName' => $waitingCustomer->bus?->name,
-                'reasonLabel' => $reasonLabels[$waitingCustomer->data['reason'] ?? null] ?? null,
-                'bookedAt' => $waitingCustomer->created_at->format('d/m/Y à H:i'),
-            ])
-            ->all();
+        return app(WaitingCustomerService::class)->waitingCustomerRowsForDepart($this->waitingCustomersDepartId);
     }
 
     public function bookingsRepartitionDepartLabel(): ?string

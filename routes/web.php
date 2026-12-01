@@ -252,6 +252,8 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
         ->name('departs.schedule-notifications');
     Route::get('departs/{depart}/bookings-export', [DepartController::class, 'bookingsForExport'])
         ->name('departs.bookings-export');
+    Route::get('departs/{depart}/waiting-customers-export', [DepartController::class, 'waitingCustomersExport'])
+        ->name('departs.waiting-customers-export');
 
     Route::get('captures-ecran', ScreenshotBatchList::class)->name('screenshot-batches.index');
     Route::get('captures-ecran/{screenshotBatch:uuid}', ScreenshotBatchShow::class)->name('screenshot-batches.show');

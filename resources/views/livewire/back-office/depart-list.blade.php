@@ -446,7 +446,16 @@
                 </div>
             @endif
 
-            <div class="flex justify-end">
+            <div class="flex justify-end gap-2">
+                @if (count($waitingCustomerRows) > 0)
+                    <flux:button
+                        icon="arrow-down-tray"
+                        :href="route('back-office.departs.waiting-customers-export', ['depart' => $waitingCustomersDepartId])"
+                        target="_blank"
+                    >
+                        Exporter en PDF
+                    </flux:button>
+                @endif
                 <flux:button variant="ghost" wire:click="closeWaitingCustomers">Fermer</flux:button>
             </div>
         </div>
