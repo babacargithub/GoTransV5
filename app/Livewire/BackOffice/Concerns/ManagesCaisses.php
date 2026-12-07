@@ -10,7 +10,9 @@ use App\Models\Account;
 use App\Models\Caisse;
 use App\Models\ExpenseType;
 use App\Services\AccountService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 
 /**
@@ -61,6 +63,9 @@ trait ManagesCaisses
     public string $sortieCategory = 'EXPENSE';
 
     public ?int $sortieExpenseTypeId = null;
+
+    /** "Y-m" month the expense counts for in the profit reports. */
+    public string $sortieAccountingMonth = '';
 
     public string $newExpenseTypeName = '';
 
@@ -352,6 +357,7 @@ trait ManagesCaisses
         $this->sortieLabel = '';
         $this->sortieCategory = AccountTransactionCategory::Expense->value;
         $this->sortieExpenseTypeId = null;
+        $this->sortieAccountingMonth = now()->format('Y-m');
         $this->newExpenseTypeName = '';
         $this->sortieAccountIds = [];
         $this->resetValidation();
@@ -378,6 +384,41 @@ trait ManagesCaisses
             ->get(['id', 'name'])
             ->map(fn (ExpenseType $expenseType): array => ['id' => $expenseType->id, 'name' => $expenseType->name])
             ->all();
+    }
+
+    /**
+     * Months an expense can count for: the 3 previous ones, the current one and the next one.
+     *
+     * @return array<string, string> "Y-m" => French month label
+     */
+    #[Computed]
+    public function accountingMonthOptions(): array
+    {
+        $monthLabelsByKey = [];
+
+        foreach (range(-3, 1) as $monthOffset) {
+            $month = now()->startOfMonth()->addMonths($monthOffset);
+            $monthLabelsByKey[$month->format('Y-m')] = ucfirst($month->locale('fr')->translatedFormat('F Y'));
+        }
+
+        return $monthLabelsByKey;
+    }
+
+    /**
+     * Date an expense counts on when it is recorded for another month than the current one: the day
+     * of that month closest to today (last day of a past month, first day of a future one).
+     */
+    private function accountingDateForMonth(string $monthKey): ?CarbonImmutable
+    {
+        $currentMonthKey = now()->format('Y-m');
+
+        if ($monthKey === $currentMonthKey) {
+            return null;
+        }
+
+        $firstDayOfMonth = CarbonImmutable::createFromFormat('!Y-m', $monthKey);
+
+        return $monthKey < $currentMonthKey ? $firstDayOfMonth->endOfMonth() : $firstDayOfMonth;
     }
 
     /**
@@ -432,6 +473,7 @@ trait ManagesCaisses
             'sortieLabel' => ['required', 'string', 'max:255'],
             'sortieCategory' => ['required', 'string', 'in:EXPENSE,INTERNAL'],
             'sortieExpenseTypeId' => ['nullable', 'required_if:sortieCategory,EXPENSE', 'integer', 'exists:expense_types,id'],
+            'sortieAccountingMonth' => ['required_if:sortieCategory,EXPENSE', 'string', Rule::in(array_keys($this->accountingMonthOptions))],
             'sortieAccountIds' => ['required', 'array', 'min:1'],
             'sortieAccountIds.*' => ['integer', 'exists:accounts,id'],
         ], attributes: [
@@ -439,6 +481,7 @@ trait ManagesCaisses
             'sortieLabel' => 'libellé',
             'sortieCategory' => 'nature de l\'opération',
             'sortieExpenseTypeId' => 'type de dépense',
+            'sortieAccountingMonth' => 'mois concerné',
             'sortieAccountIds' => 'comptes à débiter',
         ]);
 
@@ -467,6 +510,9 @@ trait ManagesCaisses
                 categoryOverride: AccountTransactionCategory::from($validated['sortieCategory']),
                 expenseTypeId: $validated['sortieCategory'] === AccountTransactionCategory::Expense->value
                     ? $validated['sortieExpenseTypeId']
+                    : null,
+                accountingDate: $validated['sortieCategory'] === AccountTransactionCategory::Expense->value
+                    ? $this->accountingDateForMonth($validated['sortieAccountingMonth'])
                     : null,
             );
             $this->closeSortieModal();

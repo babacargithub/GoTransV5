@@ -32,6 +32,9 @@ class ProfitService
 {
     private const TICKET_REFERENCE_TYPES = ['TICKET_SALE', 'MANUAL_TICKET_PAYMENT', 'TICKET_REFUND'];
 
+    /** The day a ledger entry counts on: its accounting date when it was recorded for another month. */
+    private const EFFECTIVE_DATE_SQL = 'COALESCE(accounting_date, DATE(created_at))';
+
     public function computeProfit(?string $dateFrom = null, ?string $dateTo = null): ProfitReportDTO
     {
         $revenueByAccount = $this->addTicketSalesOfCostReportedDeparts(
@@ -184,11 +187,11 @@ class ProfitService
         $this->excludeTransactionsOfUpcomingDeparts($query);
 
         if ($dateFrom !== null) {
-            $query->whereDate('created_at', '>=', $dateFrom);
+            $query->whereRaw(self::EFFECTIVE_DATE_SQL.' >= ?', [$dateFrom]);
         }
 
         if ($dateTo !== null) {
-            $query->whereDate('created_at', '<=', $dateTo);
+            $query->whereRaw(self::EFFECTIVE_DATE_SQL.' <= ?', [$dateTo]);
         }
 
         return $query;

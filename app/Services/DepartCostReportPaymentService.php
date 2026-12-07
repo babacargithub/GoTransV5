@@ -89,6 +89,7 @@ class DepartCostReportPaymentService
                 $userId,
                 AccountTransactionCategory::Expense,
                 ExpenseType::idForCode(ExpenseTypeCode::LocationDeBus),
+                $departCostReport->depart->date,
             );
 
             foreach ($paidAmountByBusId as $busId => $paidAmount) {

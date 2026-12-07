@@ -34,7 +34,12 @@
                 <flux:table.rows>
                     @foreach ($this->operationRows as $operationRow)
                         <flux:table.row wire:key="expense-operation-{{ $operationRow['id'] }}">
-                            <flux:table.cell class="whitespace-nowrap">{{ $operationRow['date'] }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap">
+                                {{ $operationRow['date'] }}
+                                @if ($operationRow['countedForMonth'])
+                                    <flux:badge size="sm" color="amber" class="ms-1">Compte pour {{ $operationRow['countedForMonth'] }}</flux:badge>
+                                @endif
+                            </flux:table.cell>
                             <flux:table.cell variant="strong">{{ $operationRow['label'] }}</flux:table.cell>
                             <flux:table.cell>{{ $operationRow['caisseNames'] }}</flux:table.cell>
                             <flux:table.cell>{{ $operationRow['accountName'] }}</flux:table.cell>

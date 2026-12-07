@@ -17,6 +17,7 @@ use App\Services\AccountService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CaisseManagementTest extends TestCase
@@ -215,6 +216,67 @@ class CaisseManagementTest extends TestCase
             ->assertHasErrors(['sortieExpenseTypeId']);
 
         $this->assertSame(0, AccountTransaction::where('account_id', $account->id)->where('transaction_type', 'DEBIT')->count());
+    }
+
+    #[DataProvider('accountingMonthProvider')]
+    public function test_an_expense_counts_for_the_chosen_month(int $monthOffset, ?string $expectedAccountingDate): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $debit = $this->submitExpenseForMonth(now()->startOfMonth()->addMonths($monthOffset)->format('Y-m'));
+
+        $this->assertSame($expectedAccountingDate, $debit?->accounting_date?->toDateString());
+        $this->assertSame('2026-12-07', $debit->created_at->toDateString());
+    }
+
+    /**
+     * @return array<string, array{int, string|null}>
+     */
+    public static function accountingMonthProvider(): array
+    {
+        return [
+            'three months back' => [-3, '2026-09-30'],
+            'previous month' => [-1, '2026-11-30'],
+            'current month' => [0, null],
+            'next month' => [1, '2027-01-01'],
+        ];
+    }
+
+    #[DataProvider('outOfRangeMonthProvider')]
+    public function test_an_expense_cannot_count_for_a_month_out_of_range(string $monthKey): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+
+        $this->assertNull($this->submitExpenseForMonth($monthKey, expectedErrorField: 'sortieAccountingMonth'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function outOfRangeMonthProvider(): array
+    {
+        return ['four months back' => ['2026-08'], 'two months ahead' => ['2027-02']];
+    }
+
+    private function submitExpenseForMonth(string $monthKey, ?string $expectedErrorField = null): ?AccountTransaction
+    {
+        $caisse = Caisse::findByCode(CaisseCode::Principale);
+        $account = Account::create(['name' => 'Compte mois (test)', 'account_type' => AccountType::Management, 'balance' => 0, 'is_active' => true]);
+        app(AccountService::class)->processEntreeDeCaisse($caisse, $account, 50_000, 'Fonds initial');
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(CaisseBalancesPage::class)
+            ->set('activeTab', 'caisses')
+            ->call('openSortieDeCaisse', $caisse->id)
+            ->set('sortieAmount', 20_000)
+            ->set('sortieLabel', 'Salaire employé')
+            ->set('sortieExpenseTypeId', ExpenseType::idForCode(ExpenseTypeCode::SalaireEmploye))
+            ->set('sortieAccountingMonth', $monthKey)
+            ->set('sortieAccountIds', [$account->id])
+            ->call('saveSortieDeCaisse');
+
+        $expectedErrorField === null ? $component->assertHasNoErrors() : $component->assertHasErrors($expectedErrorField);
+
+        return AccountTransaction::where('account_id', $account->id)->where('transaction_type', 'DEBIT')->first();
     }
 
     public function test_picking_an_expense_type_prefills_the_empty_libelle(): void

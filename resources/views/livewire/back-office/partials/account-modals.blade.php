@@ -132,7 +132,12 @@
                         <flux:table.rows>
                             @foreach ($this->accountTransactionsForModal['transactions'] as $transaction)
                                 <flux:table.row wire:key="account-tx-{{ $transaction['id'] }}">
-                                    <flux:table.cell>{{ $transaction['createdAt'] }}</flux:table.cell>
+                                    <flux:table.cell>
+                                        {{ $transaction['createdAt'] }}
+                                        @if ($transaction['countedForMonth'])
+                                            <flux:badge size="sm" color="amber" class="ms-1">Compte pour {{ $transaction['countedForMonth'] }}</flux:badge>
+                                        @endif
+                                    </flux:table.cell>
                                     <flux:table.cell>{{ $transaction['label'] ?? '—' }}</flux:table.cell>
                                     <flux:table.cell>
                                         @if ($transaction['transactionType'] === 'CREDIT')

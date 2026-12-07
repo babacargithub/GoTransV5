@@ -49,7 +49,7 @@ class ExpenseTypeOperations extends Component
      * Each operation with the caisse(s) the money left from. The caisse withdrawal of an operation is
      * found by its label and timestamp, as both ledgers are written together in one transaction.
      *
-     * @return array<int, array{id: int, date: string, label: string, amount: int, accountName: string, caisseNames: string, userName: string}>
+     * @return array<int, array{id: int, date: string, countedForMonth: string|null, label: string, amount: int, accountName: string, caisseNames: string, userName: string}>
      */
     #[Computed]
     public function operationRows(): array
@@ -73,6 +73,7 @@ class ExpenseTypeOperations extends Component
             ->map(fn (AccountTransaction $operation): array => [
                 'id' => $operation->id,
                 'date' => $operation->created_at->isoFormat('ddd D MMM YYYY, HH:mm'),
+                'countedForMonth' => $operation->otherAccountingMonthLabel(),
                 'label' => (string) $operation->label,
                 'amount' => $operation->amount,
                 'accountName' => $operation->account->name,

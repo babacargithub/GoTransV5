@@ -78,6 +78,21 @@ class ProfitServiceTest extends TestCase
         return null;
     }
 
+    public function test_an_expense_recorded_for_a_past_month_counts_in_that_month_only(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        $caisse = $this->makeCaisse();
+        $expenseAccount = $this->makeAccount('Salaires (test)', AccountType::Expense);
+        $this->accountService->processEntreeDeCaisse($caisse, $expenseAccount, 80_000, 'Fonds initial');
+
+        $this->accountService->processSortieDeCaisse($caisse, 50_000, 'Salaire novembre', [$expenseAccount->id], accountingDate: Carbon::parse('2026-11-30'));
+
+        $novemberReport = $this->profitService->computeProfit('2026-11-01', '2026-11-30');
+        $decemberReport = $this->profitService->computeProfit('2026-12-01', '2026-12-31');
+        $this->assertSame(50_000, $this->amountForAccount($novemberReport, 'expense', $expenseAccount->id));
+        $this->assertNull($this->amountForAccount($decemberReport, 'expense', $expenseAccount->id));
+    }
+
     public function test_ticket_sales_and_parcel_service_entrees_count_as_revenue(): void
     {
         $caisse = $this->makeCaisse();

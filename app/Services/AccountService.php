@@ -18,6 +18,7 @@ use App\Models\Caisse;
 use App\Models\CaisseTransaction;
 use App\Models\ExpenseType;
 use App\Models\Ticket;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -60,12 +61,16 @@ class AccountService
     {
         $baseQuery = $account->transactions();
 
+        // A départ profit share moves no cash, so it is listed under the départ date. Every other
+        // entry stays listed on the day it was recorded, like its caisse movement.
+        $historyDateSql = "COALESCE(CASE WHEN reference_type = '".DepartProfitAllocationService::REFERENCE_TYPE."' THEN accounting_date END, DATE(created_at))";
+
         if (! empty($filters['date_from'])) {
-            $baseQuery->whereDate('created_at', '>=', $filters['date_from']);
+            $baseQuery->whereRaw($historyDateSql.' >= ?', [$filters['date_from']]);
         }
 
         if (! empty($filters['date_to'])) {
-            $baseQuery->whereDate('created_at', '<=', $filters['date_to']);
+            $baseQuery->whereRaw($historyDateSql.' <= ?', [$filters['date_to']]);
         }
 
         if (! empty($filters['type']) && in_array($filters['type'], ['CREDIT', 'DEBIT'], strict: true)) {
@@ -140,6 +145,7 @@ class AccountService
         ?int $referenceId = null,
         ?int $userId = null,
         ?AccountTransactionCategory $categoryOverride = null,
+        ?CarbonInterface $accountingDate = null,
     ): AccountTransaction {
         if ($amount <= 0) {
             throw new InvalidArgumentException(
@@ -151,6 +157,7 @@ class AccountService
             'amount' => $amount,
             'transaction_type' => AccountTransactionType::Credit,
             'category' => $categoryOverride ?? $this->determineCategory($account, AccountTransactionType::Credit, $referenceType),
+            'accounting_date' => $accountingDate,
             'label' => $label,
             'reference_type' => $referenceType,
             'reference_id' => $referenceId,
@@ -177,6 +184,7 @@ class AccountService
         ?int $userId = null,
         ?AccountTransactionCategory $categoryOverride = null,
         ?int $expenseTypeId = null,
+        ?CarbonInterface $accountingDate = null,
     ): AccountTransaction {
         if ($amount <= 0) {
             throw new InvalidArgumentException(
@@ -198,6 +206,7 @@ class AccountService
             'transaction_type' => AccountTransactionType::Debit,
             'category' => $categoryOverride ?? $this->determineCategory($account, AccountTransactionType::Debit, $referenceType),
             'expense_type_id' => $expenseTypeId,
+            'accounting_date' => $accountingDate,
             'label' => $label,
             'reference_type' => $referenceType,
             'reference_id' => $referenceId,
@@ -255,12 +264,13 @@ class AccountService
         string $referenceType = 'INTER_ACCOUNT_TRANSFER',
         ?int $referenceId = null,
         ?int $userId = null,
+        ?CarbonInterface $accountingDate = null,
     ): array {
         $userId ??= auth()->id();
 
-        return DB::transaction(function () use ($fromAccount, $toAccount, $amount, $label, $referenceType, $referenceId, $userId): array {
-            $debitTransaction = $this->debit($fromAccount, $amount, $label, $referenceType, $referenceId, $userId);
-            $creditTransaction = $this->credit($toAccount, $amount, $label, $referenceType, $referenceId, $userId);
+        return DB::transaction(function () use ($fromAccount, $toAccount, $amount, $label, $referenceType, $referenceId, $userId, $accountingDate): array {
+            $debitTransaction = $this->debit($fromAccount, $amount, $label, $referenceType, $referenceId, $userId, accountingDate: $accountingDate);
+            $creditTransaction = $this->credit($toAccount, $amount, $label, $referenceType, $referenceId, $userId, accountingDate: $accountingDate);
 
             return [
                 'debit' => $debitTransaction,
@@ -434,6 +444,7 @@ class AccountService
         ?int $userId = null,
         ?AccountTransactionCategory $categoryOverride = null,
         ?int $expenseTypeId = null,
+        ?CarbonInterface $accountingDate = null,
     ): void {
         if ($amount <= 0) {
             throw new InvalidArgumentException(
@@ -443,7 +454,7 @@ class AccountService
 
         $userId ??= auth()->id();
 
-        DB::transaction(function () use ($caisse, $amount, $label, $orderedAccountIds, $userId, $categoryOverride, $expenseTypeId): void {
+        DB::transaction(function () use ($caisse, $amount, $label, $orderedAccountIds, $userId, $categoryOverride, $expenseTypeId, $accountingDate): void {
             $caisse->transactions()->create([
                 'amount' => $amount,
                 'transaction_type' => CaisseTransactionType::Withdraw,
@@ -469,7 +480,7 @@ class AccountService
                 $amountToDebitFromThisAccount = min($account->balance, $remainingAmount);
 
                 if ($amountToDebitFromThisAccount > 0) {
-                    $this->debit($account, $amountToDebitFromThisAccount, $label, 'SORTIE_DE_CAISSE', null, $userId, $categoryOverride, $expenseTypeId);
+                    $this->debit($account, $amountToDebitFromThisAccount, $label, 'SORTIE_DE_CAISSE', null, $userId, $categoryOverride, $expenseTypeId, $accountingDate);
                     $remainingAmount -= $amountToDebitFromThisAccount;
                 }
             }
@@ -503,6 +514,7 @@ class AccountService
         ?int $userId = null,
         ?AccountTransactionCategory $categoryOverride = null,
         ?int $expenseTypeId = null,
+        ?CarbonInterface $accountingDate = null,
     ): void {
         if ($amountByCaisseId === [] || $amountByAccountId === []) {
             throw new InvalidArgumentException('Au moins une caisse et un compte à débiter sont requis.');
@@ -525,7 +537,7 @@ class AccountService
 
         $userId ??= auth()->id();
 
-        DB::transaction(function () use ($amountByCaisseId, $amountByAccountId, $label, $referenceType, $referenceId, $userId, $categoryOverride, $expenseTypeId): void {
+        DB::transaction(function () use ($amountByCaisseId, $amountByAccountId, $label, $referenceType, $referenceId, $userId, $categoryOverride, $expenseTypeId, $accountingDate): void {
             $caissesById = Caisse::whereIn('id', array_keys($amountByCaisseId))->lockForUpdate()->get()->keyBy('id');
             $accountsById = Account::whereIn('id', array_keys($amountByAccountId))->lockForUpdate()->get()->keyBy('id');
 
@@ -554,7 +566,7 @@ class AccountService
                     throw new InvalidArgumentException("Le compte «{$account->name}» est désactivé.");
                 }
 
-                $this->debit($account, $amount, $label, $referenceType, $referenceId, $userId, $categoryOverride, $expenseTypeId);
+                $this->debit($account, $amount, $label, $referenceType, $referenceId, $userId, $categoryOverride, $expenseTypeId, $accountingDate);
             }
 
             foreach ($amountByCaisseId as $caisseId => $amount) {

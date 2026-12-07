@@ -236,6 +236,8 @@ class DepartCostReportPageTest extends TestCase
         $this->sellTicketOnBus($bus, 100000);
         [$caisse, $account] = $this->createFundedCaisseAndAccount(500000, 'Location');
         $ticketSalesAccount = app(AccountService::class)->getOrCreateTicketSalesAccount();
+        // The profit share is taken from this account, so it must hold the money of the ticket sold above.
+        app(AccountService::class)->processEntreeDeCaisse($caisse, $ticketSalesAccount, 100000, 'Vente du billet');
         $user = $this->createUserWithFullAccess();
 
         $component = Livewire::actingAs($user)

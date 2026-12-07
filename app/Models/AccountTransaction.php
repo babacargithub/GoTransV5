@@ -16,6 +16,7 @@ class AccountTransaction extends Model
         'transaction_type',
         'category',
         'expense_type_id',
+        'accounting_date',
         'label',
         'reference_type',
         'reference_id',
@@ -25,6 +26,7 @@ class AccountTransaction extends Model
     {
         return [
             'amount' => 'integer',
+            'accounting_date' => 'date',
             'transaction_type' => AccountTransactionType::class,
             'category' => AccountTransactionCategory::class,
         ];
@@ -43,6 +45,18 @@ class AccountTransaction extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * French month this entry counts for, only when it differs from the month it was recorded in.
+     */
+    public function otherAccountingMonthLabel(): ?string
+    {
+        if ($this->accounting_date === null || $this->accounting_date->isSameMonth($this->created_at, true)) {
+            return null;
+        }
+
+        return $this->accounting_date->locale('fr')->translatedFormat('F Y');
     }
 
     /**

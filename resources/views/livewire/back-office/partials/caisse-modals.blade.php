@@ -157,7 +157,7 @@
 
         <flux:field>
             <flux:label>Nature de l'opération</flux:label>
-            <flux:select wire:model="sortieCategory">
+            <flux:select wire:model.live="sortieCategory">
                 @foreach (\App\Enums\AccountTransactionCategory::cases() as $category)
                     @continue($category === \App\Enums\AccountTransactionCategory::Revenue)
                     <flux:select.option value="{{ $category->value }}">{{ $category->label() }}</flux:select.option>
@@ -165,6 +165,18 @@
             </flux:select>
             <flux:error name="sortieCategory" />
         </flux:field>
+
+        @if ($sortieCategory === \App\Enums\AccountTransactionCategory::Expense->value)
+            <flux:field wire:key="sortie-accounting-month">
+                <flux:label>Mois concerné</flux:label>
+                <flux:select wire:model="sortieAccountingMonth">
+                    @foreach ($this->accountingMonthOptions as $monthKey => $monthLabel)
+                        <flux:select.option value="{{ $monthKey }}">{{ $monthLabel }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:error name="sortieAccountingMonth" />
+            </flux:field>
+        @endif
 
         <flux:field>
             <flux:label>Comptes à débiter (dans l'ordre)</flux:label>

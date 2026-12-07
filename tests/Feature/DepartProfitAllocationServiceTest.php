@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Account;
+use App\Models\AccountTransaction;
 use App\Models\Bus;
 use App\Models\Caisse;
 use App\Models\Customer;
@@ -13,6 +14,7 @@ use App\Models\Seat;
 use App\Models\Ticket;
 use App\Models\Trajet;
 use App\Services\AccountService;
+use App\Services\DepartCostReportPaymentService;
 use App\Services\DepartProfitAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
@@ -100,6 +102,36 @@ class DepartProfitAllocationServiceTest extends TestCase
     {
         $caisse = Caisse::create(['name' => 'Caisse profit '.uniqid(), 'balance' => 0]);
         app(AccountService::class)->processEntreeDeCaisse($caisse, app(AccountService::class)->getOrCreateTicketSalesAccount(), $amount, 'Fonds de test');
+    }
+
+    public function test_a_late_bus_payment_records_the_expense_and_profit_share_for_the_depart_month(): void
+    {
+        $this->travelTo('2019-06-07 10:00:00');
+        $this->planMonthlyCosts(500000);
+        $this->fundTicketSalesAccount(1000000);
+        $costReport = $this->createCostReport('2019-05-10 08:00:00', ticketSales: 300000, rentalFee: 100000);
+        $accountService = app(AccountService::class);
+        $caisse = Caisse::create(['name' => 'Caisse location '.uniqid(), 'balance' => 0]);
+        $ticketSalesAccount = $accountService->getOrCreateTicketSalesAccount();
+        $accountService->processEntreeDeCaisse($caisse, $ticketSalesAccount, 100000, 'Fonds location');
+
+        app(DepartCostReportPaymentService::class)->recordBusRentalPayments(
+            $costReport,
+            [$costReport->busRentals()->firstOrFail()->bus_id => 100000],
+            [$caisse->id => 100000],
+            [$ticketSalesAccount->id => 100000],
+            'Location de bus',
+        );
+
+        $entries = AccountTransaction::query()->where('reference_id', $costReport->id)
+            ->whereIn('reference_type', [DepartCostReportPaymentService::ACCOUNT_REFERENCE_TYPE, DepartProfitAllocationService::REFERENCE_TYPE])
+            ->get();
+        $this->assertCount(3, $entries);
+        $this->assertSame(['2019-05-10'], $entries->map(fn (AccountTransaction $entry): string => $entry->accounting_date->toDateString())->unique()->all());
+
+        $chargesAccount = Account::query()->where('name', DepartProfitAllocationService::CHARGES_ACCOUNT_NAME)->firstOrFail();
+        $mayHistory = $accountService->getAccountTransactions($chargesAccount, ['date_from' => '2019-05-01', 'date_to' => '2019-05-31']);
+        $this->assertSame(200000, $mayHistory->totalDeposits);
     }
 
     public function test_the_whole_profit_goes_to_charges_while_the_monthly_planned_costs_are_not_reached(): void

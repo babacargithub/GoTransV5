@@ -94,6 +94,7 @@ class DepartProfitAllocationService
                     self::REFERENCE_TYPE,
                     $lockedCostReport->id,
                     $userId,
+                    $depart->date,
                 );
             }
 

@@ -292,7 +292,7 @@ trait ManagesAccounts
     }
 
     /**
-     * @return array{transactions: array<int, array{id: int, amount: int, effectiveAmount: int, label: string|null, transactionType: string, category: string, categoryLabel: string, categoryColor: string, createdAt: string}>, totalDeposits: int, totalWithdrawals: int}
+     * @return array{transactions: array<int, array{id: int, amount: int, effectiveAmount: int, label: string|null, transactionType: string, category: string, categoryLabel: string, categoryColor: string, createdAt: string, countedForMonth: string|null}>, totalDeposits: int, totalWithdrawals: int}
      */
     #[Computed]
     public function accountTransactionsForModal(): array
@@ -321,6 +321,7 @@ trait ManagesAccounts
                     'categoryLabel' => $transaction->category->label(),
                     'categoryColor' => $transaction->category->badgeColor(),
                     'createdAt' => $transaction->created_at->format('d/m/Y H:i'),
+                    'countedForMonth' => $transaction->otherAccountingMonthLabel(),
                 ])
                 ->all(),
             'totalDeposits' => $result->totalDeposits,
