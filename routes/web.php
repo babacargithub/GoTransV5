@@ -52,6 +52,7 @@ use App\Livewire\BackOffice\ItineraireList;
 use App\Livewire\BackOffice\OrangeMoneyPage;
 use App\Livewire\BackOffice\PointDepList;
 use App\Livewire\BackOffice\ProfitReportPage;
+use App\Livewire\BackOffice\ReservesPage;
 use App\Livewire\BackOffice\ScreenshotBatchList;
 use App\Livewire\BackOffice\ScreenshotBatchShow;
 use App\Livewire\BackOffice\TrajetList;
@@ -285,6 +286,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('comptes', AccountListPage::class)->name('comptes.index');
     Route::get('cost-reports', DepartCostReportList::class)->name('cost-reports.index');
     Route::get('revenus', ProfitReportPage::class)->name('revenus.index');
+    Route::get('reserves', ReservesPage::class)->name('reserves.index');
     Route::get('depenses', ExpenseManagement::class)->name('depenses.index');
     Route::get('expense-types', ExpenseTypeList::class)->name('expense-types.index');
     Route::get('expense-types/unclassified/operations', ExpenseTypeOperations::class)->name('expense-types.unclassified-operations');
