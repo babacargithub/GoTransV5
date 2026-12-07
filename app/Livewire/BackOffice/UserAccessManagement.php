@@ -10,6 +10,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -42,6 +43,22 @@ class UserAccessManagement extends Component
 
     /** @var array<int, string> */
     public array $newUserPermissionNames = [];
+
+    // --- User edit dialog ---------------------------------------------------------
+
+    private const PLACEHOLDER_EMAIL_DOMAIN = '@users.invalid';
+
+    public bool $showEditUserModal = false;
+
+    #[Locked]
+    public ?int $editingUserId = null;
+
+    public string $editedUserName = '';
+
+    public string $editedUserEmail = '';
+
+    /** Displayed in a disabled field only: the identifiant is never changed. */
+    public string $editedUserUsername = '';
 
     // --- User permissions dialog -------------------------------------------------
 
@@ -183,6 +200,7 @@ class UserAccessManagement extends Component
 
         session()->flash('error', $permission->unauthorizedMessage());
         $this->showCreateUserModal = false;
+        $this->showEditUserModal = false;
         $this->showUserPermissionsModal = false;
         $this->showUserRolesModal = false;
 
@@ -226,7 +244,7 @@ class UserAccessManagement extends Component
         $user = (new User)->forceFill([
             'name' => $validated['newUserName'],
             'username' => $username,
-            'email' => $username.'@users.invalid',
+            'email' => $username.self::PLACEHOLDER_EMAIL_DOMAIN,
             'password' => $validated['newUserPassword'],
             'active' => true,
         ]);
@@ -236,6 +254,65 @@ class UserAccessManagement extends Component
         unset($this->userRows);
         $this->showCreateUserModal = false;
         session()->flash('status', 'L\'utilisateur « '.$user->name.' » a été créé.');
+    }
+
+    // --- User: edit -----------------------------------------------------------
+
+    public function openEditUser(int $userId): void
+    {
+        if (! $this->ensurePermittedOrFlash(PermissionName::EditUser)) {
+            return;
+        }
+
+        $user = User::findOrFail($userId);
+
+        $this->editingUserId = $user->id;
+        $this->editedUserName = (string) $user->name;
+        $this->editedUserUsername = (string) $user->username;
+        $this->editedUserEmail = $this->hasPlaceholderEmail($user) ? '' : (string) $user->email;
+        $this->resetValidation();
+        $this->showEditUserModal = true;
+    }
+
+    public function saveUser(): void
+    {
+        if (! $this->ensurePermittedOrFlash(PermissionName::EditUser)) {
+            return;
+        }
+
+        $user = User::findOrFail($this->editingUserId);
+
+        $validated = $this->validate([
+            'editedUserName' => ['required', 'string', 'max:255'],
+            // A user created without an email may stay without one.
+            'editedUserEmail' => [
+                $this->hasPlaceholderEmail($user) ? 'nullable' : 'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+        ], attributes: [
+            'editedUserName' => 'nom',
+            'editedUserEmail' => 'adresse e-mail',
+        ]);
+
+        $user->name = $validated['editedUserName'];
+
+        if (filled($validated['editedUserEmail'])) {
+            $user->email = mb_strtolower($validated['editedUserEmail']);
+        }
+
+        $user->save();
+
+        unset($this->userRows);
+        $this->showEditUserModal = false;
+        session()->flash('status', 'L\'utilisateur « '.$user->name.' » a été mis à jour.');
+    }
+
+    private function hasPlaceholderEmail(User $user): bool
+    {
+        return str_ends_with((string) $user->email, self::PLACEHOLDER_EMAIL_DOMAIN);
     }
 
     // --- User: permissions ----------------------------------------------------

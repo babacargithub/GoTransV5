@@ -90,6 +90,10 @@
                                 <flux:table.cell>
                                     <div class="flex items-center justify-end gap-2">
                                       @can(\App\Enums\PermissionName::EditUser->value)
+                                        <x-back-office.edit-button
+                                            wire:click="openEditUser({{ $userRow['id'] }})"
+                                            label="Modifier l'utilisateur"
+                                        />
                                         <flux:button
                                             size="sm"
                                             variant="filled"
@@ -266,6 +270,37 @@
                 <flux:button variant="ghost" wire:click="$set('showCreateUserModal', false)">Annuler</flux:button>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="createUser">
                     Créer
+                </flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    {{-- Edit user --}}
+    <flux:modal wire:model.self="showEditUserModal" wire:key="edit-user-modal" class="w-full max-w-lg">
+        <form wire:submit="saveUser" class="space-y-6">
+            <flux:heading size="lg">Modifier l'utilisateur</flux:heading>
+
+            <flux:field>
+                <flux:label>Identifiant</flux:label>
+                <flux:input wire:model="editedUserUsername" disabled />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Nom</flux:label>
+                <flux:input wire:model="editedUserName" />
+                <flux:error name="editedUserName" />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Adresse e-mail</flux:label>
+                <flux:input type="email" wire:model="editedUserEmail" autocomplete="off" />
+                <flux:error name="editedUserEmail" />
+            </flux:field>
+
+            <div class="flex items-center justify-end gap-2">
+                <flux:button variant="ghost" wire:click="$set('showEditUserModal', false)">Annuler</flux:button>
+                <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveUser">
+                    Enregistrer
                 </flux:button>
             </div>
         </form>

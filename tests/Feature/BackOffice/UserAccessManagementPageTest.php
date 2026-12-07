@@ -65,6 +65,68 @@ class UserAccessManagementPageTest extends TestCase
         $this->assertTrue($createdUser->hasDirectPermission(PermissionName::CancelPaidBooking->value));
     }
 
+    public function test_editing_a_user_updates_name_and_email_but_never_the_username(): void
+    {
+        $user = User::factory()->create(['name' => 'Ancien Nom', 'username' => 'ancien.identifiant']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(UserAccessManagement::class)
+            ->call('openEditUser', $user->id)
+            ->set('editedUserName', 'Nouveau Nom')
+            ->set('editedUserEmail', 'Nouveau.Nom@example.com')
+            ->set('editedUserUsername', 'pirate')
+            ->call('saveUser')
+            ->assertHasNoErrors()
+            ->assertSet('showEditUserModal', false);
+
+        $user->refresh();
+        $this->assertSame('Nouveau Nom', $user->name);
+        $this->assertSame('nouveau.nom@example.com', $user->email);
+        $this->assertSame('ancien.identifiant', $user->username);
+    }
+
+    public function test_editing_a_user_rejects_an_email_already_taken(): void
+    {
+        $otherUser = User::factory()->create();
+        $user = User::factory()->create();
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(UserAccessManagement::class)
+            ->call('openEditUser', $user->id)
+            ->set('editedUserEmail', $otherUser->email)
+            ->call('saveUser')
+            ->assertHasErrors(['editedUserEmail']);
+
+        $this->assertNotSame($otherUser->email, $user->fresh()->email);
+    }
+
+    public function test_a_user_without_an_email_can_be_renamed_without_providing_one(): void
+    {
+        $user = User::factory()->create(['email' => 'sans.email.test@users.invalid']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(UserAccessManagement::class)
+            ->call('openEditUser', $user->id)
+            ->assertSet('editedUserEmail', '')
+            ->set('editedUserName', 'Renommé')
+            ->call('saveUser')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Renommé', $user->fresh()->name);
+        $this->assertSame('sans.email.test@users.invalid', $user->fresh()->email);
+    }
+
+    public function test_a_user_without_edit_permission_cannot_edit_a_user(): void
+    {
+        $user = User::factory()->create(['name' => 'Intouchable']);
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(UserAccessManagement::class)
+            ->call('openEditUser', $user->id)
+            ->assertSet('showEditUserModal', false)
+            ->assertSet('editingUserId', null);
+    }
+
     public function test_creating_a_user_requires_a_unique_username_and_a_password(): void
     {
         $existingUser = User::factory()->create(['username' => 'taken']);
