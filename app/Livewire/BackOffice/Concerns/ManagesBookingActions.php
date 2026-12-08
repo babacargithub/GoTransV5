@@ -230,7 +230,7 @@ trait ManagesBookingActions
             ],
             'refund-booking' => [
                 'heading' => 'Rembourser la réservation',
-                'body' => 'Le paiement Wave sera remboursé au client et la réservation sera annulée. Cette action est irréversible.',
+                'body' => 'Le paiement sera remboursé au numéro qui a payé et la réservation sera annulée. Cette action est irréversible.',
                 'confirmLabel' => 'Rembourser',
                 'confirmVariant' => 'danger',
             ],
@@ -338,11 +338,9 @@ trait ManagesBookingActions
             $legacyResponse = app(BookingController::class)->refundTicket($booking);
 
             if ($legacyResponse->getStatusCode() === SymfonyResponse::HTTP_OK) {
-                $isManualRefundRequest = $legacyResponse instanceof JsonResponse
-                    && data_get($legacyResponse->getData(true), 'manualRefundRequested') === true;
-
-                $this->flashStatusMessage = $isManualRefundRequest
-                    ? $this->extractLegacyResponseMessage($legacyResponse, 'Réservation annulée, remboursement manuel à faire.')
+                // JSON responses (manual Wave refund, Orange Money refund) carry their own message.
+                $this->flashStatusMessage = $legacyResponse instanceof JsonResponse
+                    ? $this->extractLegacyResponseMessage($legacyResponse, 'Réservation annulée.')
                     : 'Remboursement Wave effectué pour '.$customerFullName.'.';
             } else {
                 $this->flashErrorMessage = $this->extractLegacyResponseMessage($legacyResponse, 'Le remboursement a échoué.');

@@ -19,7 +19,7 @@
             ->isBookingTransferAllowedForCurrentUser((bool) ($booking['isPassed'] ?? false));
     $transactionId = data_get($booking, 'extra_info.transactionId');
     $groupId = data_get($booking, 'extra_info.group_id');
-    $canBeRefunded = $booking['hasTicket'] && data_get($booking, 'paymentMethod') === 'wave';
+    $canBeRefunded = $booking['hasTicket'] && in_array(data_get($booking, 'paymentMethod'), ['wave', 'om'], true);
 @endphp
 
 <div class="flex items-center gap-0.5">

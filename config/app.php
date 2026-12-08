@@ -223,5 +223,7 @@ return [
     'om_merchant_code' => env('OM_MERCHANT_CODE'),
     'om_merchant_encrypted_pin' => env('OM_MERCHANT_ENCRYPTED_PIN'),
     'om_secret_code' => env('OM_SECRET_CODE'),
+    // Real money leaves the merchant account: enable in production only.
+    'om_refunds_enabled' => (bool) env('OM_REFUNDS_ENABLED', false),
 
 ];

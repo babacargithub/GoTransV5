@@ -9,6 +9,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Resources/CaravaneDepartsResource.php,app/Http/Resources/MobileTrajetDepartsResource.php,app/Models/Depart.php,app/Http/Controllers/MobileAppController.php,resources/views/website/caravanes/show.blade.php | .ai/rules/caravanes.md |
 | app/Http/Controllers/** | .ai/rules/controllers.md |
 | resources/views/components/layouts/back-office.blade.php, resources/views/components/layouts/website.blade.php | .ai/rules/layouts.md |
+| app/Services/**,app/Http/Controllers/**,app/Livewire/BackOffice/** | .ai/rules/livewire-back-office.md |
 | app/Models/Trajet.php | .ai/rules/models.md |
 | routes/web.php,app/Http/Middleware/CachePublicHtmlResponse.php,app/Providers/AppServiceProvider.php,config/app.php | .ai/rules/providers.md |
 | app/Models/User.php,app/Models/Permission.php,app/Models/Role.php,app/Enums/PermissionName.php,app/Providers/AuthServiceProvider.php,app/Livewire/BackOffice/UserAccessManagement.php,database/seeders/PermissionCatalogueSeeder.php,app/Http/Controllers/**,app/Livewire/BackOffice/** | .ai/rules/seeders.md |

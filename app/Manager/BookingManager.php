@@ -181,10 +181,6 @@ class BookingManager
 
                 // A round-trip group involves two departs (outbound + return); name both in the alert.
                 $departNames = $bookings->pluck('depart.name')->filter()->unique()->implode(', ');
-                $this->notificationService->notifyGpTeamOfBusEvent(
-                    "Un client GP vient d'acheter un ticket sur ".$departNames
-                    .'! Sa réservation doit être enregistré sur le terminal Yobuma'
-                );
 
                 $bookingManager = app(BookingManager::class);
                 // Check every distinct bus involved (outbound and return legs can use different buses).

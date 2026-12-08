@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\BookingTransferType;
+use App\Enums\OrangeMoneyRefundStatus;
 use App\Enums\PermissionName;
+use App\Exceptions\OrangeMoneyRefundRefusedException;
 use App\Jobs\RecordTicketPaymentInCaisse;
 use App\Manager\BookingManager;
 use App\Manager\TicketManager;
@@ -16,6 +18,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AccountService;
 use App\Services\NotificationService;
+use App\Services\OrangeMoneyRefundService;
 use App\Services\WaitingCustomerService;
 use DB;
 use Exception;
@@ -408,14 +411,18 @@ class BookingController extends Controller
         if ($booking->deleted_at != null || $booking->ticket?->deleted_at != null) {
             return response()->json(['message' => 'Cette réservation a déjà été annulée'], 422);
         }
-        if ($booking->ticket?->payment_method != 'wave') {
-            return response()->json(['message' => "Cette réservation n'a pas été payée par Wave"], 422);
+        if (! in_array($booking->ticket?->payment_method, ['wave', 'om'], true)) {
+            return response()->json(['message' => "Cette réservation n'a pas été payée par Wave ou Orange Money"], 422);
         }
         // TODO un comment later
         //        if ($booking->depart->isPassed()) {
         //            return response()->json(['message' => "Impossible de rembourser une réservation pour un départ déjà passé"], 422);
         //        }
         $ticket = $booking->ticket;
+
+        if ($ticket->payment_method === 'om') {
+            return $this->refundOrangeMoneyTicket($booking);
+        }
 
         if ($booking->sharesPaymentWithOtherBookings()) {
             // Refunding the shared Wave transaction would refund every booking of the group.
@@ -437,6 +444,30 @@ class BookingController extends Controller
         return WavePaiementController::refundTransaction(
             $ticket?->comment,
         );
+    }
+
+    /**
+     * Unlike the Wave refund, the booking is only cancelled once the money is confirmed as sent.
+     */
+    private function refundOrangeMoneyTicket(Booking $booking): JsonResponse
+    {
+        try {
+            $refund = app(OrangeMoneyRefundService::class)->refund($booking, request()->user()?->id);
+        } catch (OrangeMoneyRefundRefusedException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        if ($refund->status !== OrangeMoneyRefundStatus::Succeeded) {
+            return response()->json(['message' => $refund->status === OrangeMoneyRefundStatus::Failed
+                ? "Orange Money a refusé le remboursement. La réservation n'est pas annulée."
+                : "Le résultat du remboursement est inconnu : vérifiez dans Orange Money. La réservation n'est pas annulée et rien ne sera renvoyé automatiquement."], 422);
+        }
+
+        $ticket = $booking->ticket;
+        $this->cancelBooking($booking);
+        $this->reverseTicketSaleLedgerEntry($ticket);
+
+        return response()->json(['message' => "Remboursement Orange Money de {$refund->amount} F envoyé au {$refund->recipient_phone_number}. Réservation annulée."]);
     }
 
     /**
