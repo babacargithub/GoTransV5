@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\OrangeMoneyController;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -39,6 +40,9 @@ class RouteServiceProvider extends ServiceProvider
             // legacy callback routes that ware used in payment providers (WAVE and OM) and SMS delivery services
             Route::prefix('go_travel_v5')
                 ->group(base_path('routes/legacy_callback_routes.php'));
+
+            // Orange Money still has the v4 URL registered as the merchant callback.
+            Route::post('go_travel_v4/public/api/mobile/payment/om/success', [OrangeMoneyController::class, 'orangeMoneyPaymentSuccessCallBack']);
         });
     }
 }
