@@ -14,8 +14,10 @@ use App\Exceptions\InsufficientAccountBalanceException;
 use App\Exceptions\InvariantException;
 use App\Models\Account;
 use App\Models\AccountTransaction;
+use App\Models\Booking;
 use App\Models\Caisse;
 use App\Models\CaisseTransaction;
+use App\Models\DepartCostReport;
 use App\Models\ExpenseType;
 use App\Models\Ticket;
 use Carbon\CarbonInterface;
@@ -671,9 +673,12 @@ class AccountService
     /**
      * Reverse the ledger entry created by RecordTicketPaymentInCaisse when a
      * ticket is refunded — withdraws the original amount from the same caisse
-     * it was deposited into and debits it back off the account it credited,
-     * persisted as Expense (a refund is always a real cash-out, never left to
-     * determineCategory()'s nature-based guess).
+     * it was deposited into and debits it back off the account it credited.
+     *
+     * It is an Expense only when the départ has left and its bilan is recorded:
+     * that profit already includes the sale (see Booking::scopeCountedInTicketSales).
+     * Before that the sale simply drops out of the ticket sales, so the entry is
+     * Internal; counting it as an expense too would subtract it twice.
      *
      * Looks up the ORIGINAL credit's amount and account rather than
      * recomputing from the ticket's current price/payment method, so it stays
@@ -715,6 +720,7 @@ class AccountService
 
         $account = Account::findOrFail($originalCredit->account_id);
         $label = "Remboursement billet #{$ticket->number}";
+        $isSaleAlreadyInRecordedProfit = $this->isSaleAlreadyInRecordedProfit($ticket);
 
         $result = $this->withdrawFromCaisseAndDebitAccount(
             caisse: $caisse,
@@ -725,10 +731,20 @@ class AccountService
             referenceType: 'TICKET_REFUND',
             referenceId: $ticket->id,
             userId: $userId,
-            categoryOverride: AccountTransactionCategory::Expense,
-            expenseTypeId: ExpenseType::idForCode(ExpenseTypeCode::RemboursementTicket),
+            categoryOverride: $isSaleAlreadyInRecordedProfit ? AccountTransactionCategory::Expense : AccountTransactionCategory::Internal,
+            expenseTypeId: $isSaleAlreadyInRecordedProfit ? ExpenseType::idForCode(ExpenseTypeCode::RemboursementTicket) : null,
         );
 
         return $result['account_transaction'];
+    }
+
+    private function isSaleAlreadyInRecordedProfit(Ticket $ticket): bool
+    {
+        // The booking is usually cancelled (soft deleted) by the time its refund is recorded.
+        $depart = Booking::withTrashed()->where('ticket_id', $ticket->id)->first()?->depart;
+
+        return $depart !== null
+            && $depart->isPassed()
+            && DepartCostReport::query()->where('depart_id', $depart->id)->exists();
     }
 }

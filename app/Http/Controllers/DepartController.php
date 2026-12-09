@@ -336,7 +336,8 @@ class DepartController extends Controller
     public function ticketSales(Depart $depart)
     {
         //  Select ticket sales for depart and group by soldBy
-        $ticketSales = Booking::where('depart_id', $depart->id)
+        $ticketSales = Booking::countedInTicketSales()
+            ->where('bookings.depart_id', $depart->id)
             ->whereNotNull('ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
             ->selectRaw('tickets.soldBy as soldBy, SUM(tickets.price) as total')

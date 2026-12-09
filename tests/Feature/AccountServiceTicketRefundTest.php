@@ -4,14 +4,26 @@ namespace Tests\Feature;
 
 use App\Enums\AccountTransactionCategory;
 use App\Enums\CaisseCode;
+use App\Enums\ExpenseTypeCode;
 use App\Jobs\RecordTicketPaymentInCaisse;
 use App\Manager\TicketManager;
 use App\Models\Account;
 use App\Models\AccountTransaction;
+use App\Models\Booking;
 use App\Models\Caisse;
+use App\Models\Customer;
+use App\Models\Depart;
+use App\Models\DepartCostReport;
+use App\Models\Destination;
+use App\Models\ExpenseType;
+use App\Models\PointDep;
 use App\Models\Ticket;
+use App\Models\Trajet;
 use App\Services\AccountService;
+use App\Services\ProfitService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -48,7 +60,7 @@ class AccountServiceTicketRefundTest extends TestCase
         return $ticket;
     }
 
-    public function test_reversing_a_cash_ticket_sale_withdraws_the_full_price_and_debits_the_credited_account_as_expense(): void
+    public function test_reversing_a_cash_ticket_sale_withdraws_the_full_price_and_debits_the_credited_account(): void
     {
         $ticket = $this->makeTicket(3550, 'cash');
         RecordTicketPaymentInCaisse::dispatchSync($ticket->id);
@@ -61,7 +73,7 @@ class AccountServiceTicketRefundTest extends TestCase
         $reversal = $this->accountService->reverseTicketSaleForRefund($ticket);
 
         $this->assertNotNull($reversal);
-        $this->assertSame(AccountTransactionCategory::Expense, $reversal->category);
+        $this->assertSame(AccountTransactionCategory::Internal, $reversal->category);
         $this->assertSame('TICKET_REFUND', $reversal->reference_type);
         $this->assertSame($ticket->id, $reversal->reference_id);
         $this->assertSame(3550, $reversal->amount);
@@ -123,6 +135,67 @@ class AccountServiceTicketRefundTest extends TestCase
         $reversal = $this->accountService->reverseTicketSaleForRefund($ticket);
 
         $this->assertNotNull($reversal);
+        $this->assertSame(AccountTransactionCategory::Internal, $reversal->category);
+    }
+
+    private function bookTicketOnDepart(Ticket $ticket, Carbon $departDate, bool $hasCostReport): Booking
+    {
+        $trajet = Trajet::create(['name' => 'Trajet '.uniqid(), 'departure_city' => 'DAKAR', 'arrival_city' => 'SAINT-LOUIS']);
+        $depart = Depart::create(['name' => 'Depart '.uniqid(), 'date' => $departDate, 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false]);
+        $bus = $depart->buses()->create(['name' => 'Bus', 'nombre_place' => 50, 'ticket_price' => 3550, 'gp_ticket_price' => 6000, 'closed' => false]);
+        if ($hasCostReport) {
+            DepartCostReport::create(['depart_id' => $depart->id]);
+        }
+
+        return Booking::create([
+            'customer_id' => Customer::create(['prenom' => 'Awa', 'nom' => 'Diop', 'phone_number' => fake()->unique()->numerify('77#######')])->id,
+            'depart_id' => $depart->id,
+            'bus_id' => $bus->id,
+            'point_dep_id' => PointDep::create(['name' => 'Gare '.uniqid(), 'trajet_id' => $trajet->id])->id,
+            'destination_id' => Destination::create(['name' => 'Centre', 'trajet_id' => $trajet->id])->id,
+            'ticket_id' => $ticket->id,
+            'paye' => true,
+        ]);
+    }
+
+    private function refundCancelledBooking(Carbon $departDate, bool $hasCostReport): array
+    {
+        $ticket = $this->makeTicket(3550, 'cash');
+        RecordTicketPaymentInCaisse::dispatchSync($ticket->id);
+        $booking = $this->bookTicketOnDepart($ticket, $departDate, $hasCostReport);
+        $booking->delete();
+
+        return [$booking->depart, $this->accountService->reverseTicketSaleForRefund($ticket)];
+    }
+
+    public function test_refund_after_the_depart_bilan_is_an_expense_and_the_sale_stays_in_the_depart_sales(): void
+    {
+        [$depart, $reversal] = $this->refundCancelledBooking(now()->subDays(2), hasCostReport: true);
+
         $this->assertSame(AccountTransactionCategory::Expense, $reversal->category);
+        $this->assertSame(ExpenseType::idForCode(ExpenseTypeCode::RemboursementTicket), $reversal->expense_type_id);
+        $this->assertSame(3550, array_sum($depart->ticketSalesAmountByBusId()));
+        $this->assertSame(3550, (int) app(ProfitService::class)->ticketSalesQueryForDeparts([$depart->id])->sum('tickets.price'));
+    }
+
+    /**
+     * @return array<string, array{int, bool}>
+     */
+    public static function refundBeforeProfitIsRecordedProvider(): array
+    {
+        return [
+            'départ passed without a bilan' => [-2, false],
+            'bilan of a départ that has not left' => [5, true],
+        ];
+    }
+
+    #[DataProvider('refundBeforeProfitIsRecordedProvider')]
+    public function test_refund_before_the_profit_is_recorded_is_not_an_expense_and_the_sale_drops_out(int $departInDays, bool $hasCostReport): void
+    {
+        [$depart, $reversal] = $this->refundCancelledBooking(now()->addDays($departInDays), $hasCostReport);
+
+        $this->assertSame(AccountTransactionCategory::Internal, $reversal->category);
+        $this->assertNull($reversal->expense_type_id);
+        $this->assertSame(0, array_sum($depart->ticketSalesAmountByBusId()));
     }
 }

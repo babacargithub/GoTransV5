@@ -132,6 +132,7 @@ class Depart extends Model
     public function ticketSalesAmountByBusId(): array
     {
         return Booking::query()
+            ->countedInTicketSales()
             ->where('bookings.depart_id', $this->id)
             ->whereNotNull('bookings.ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')

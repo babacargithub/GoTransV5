@@ -247,7 +247,7 @@ class BookingControllerRefundTicketTest extends TestCase
 
         $reversal = AccountTransaction::where('reference_type', 'TICKET_REFUND')->where('reference_id', $booking->ticket->id)->first();
         $this->assertNotNull($reversal);
-        $this->assertSame(AccountTransactionCategory::Expense, $reversal->category);
+        $this->assertSame(AccountTransactionCategory::Internal, $reversal->category);
         $this->assertSame($netAmount, $reversal->amount);
         $this->assertSame($waveBalanceAfterSale - $netAmount, $waveCaisse->fresh()->balance);
         $this->assertSame($accountBalanceAfterSale - $netAmount, $ticketSalesAccount->fresh()->balance);

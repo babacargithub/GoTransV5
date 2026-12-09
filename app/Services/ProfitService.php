@@ -67,6 +67,7 @@ class ProfitService
     public function ticketSalesQueryForDeparts(array $departIds): Builder
     {
         return Booking::query()
+            ->countedInTicketSales()
             ->whereIn('bookings.depart_id', $departIds)
             ->whereNotNull('bookings.ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id');

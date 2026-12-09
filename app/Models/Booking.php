@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AccountTransactionCategory;
 use App\Enums\AmbassadorEarningType;
 use App\Enums\BookingType;
 use App\Observers\BookingObserver;
@@ -214,6 +215,30 @@ class Booking extends Model
 
         return $query;
 
+    }
+
+    /**
+     * The bookings whose ticket counts in a départ's sales: the live ones, plus those refunded after the
+     * départ's bilan was recorded, because that refund is booked as an expense instead.
+     */
+    public function scopeCountedInTicketSales(Builder $query): void
+    {
+        $query->withTrashed()->where(fn (Builder $countedBookings) => $countedBookings
+            ->whereNull('bookings.deleted_at')
+            ->orWhereExists(fn ($expensedRefund) => $expensedRefund
+                ->selectRaw('1')
+                ->from('account_transactions')
+                ->crossJoin('depart_cost_reports')
+                ->crossJoin('departs')
+                // In "where", not "on": MySQL cannot see the outer booking from a join condition.
+                ->whereColumn('depart_cost_reports.depart_id', 'bookings.depart_id')
+                ->whereColumn('departs.id', 'bookings.depart_id')
+                ->whereColumn('account_transactions.reference_id', 'bookings.ticket_id')
+                ->where('account_transactions.reference_type', 'TICKET_REFUND')
+                ->where('account_transactions.category', AccountTransactionCategory::Expense->value)
+                // Refunds booked as expenses before this rule existed must not come back into sales.
+                ->whereColumn('account_transactions.created_at', '>=', 'depart_cost_reports.created_at')
+                ->whereColumn('account_transactions.created_at', '>=', 'departs.date')));
     }
 
     public function freeSeat(): self
