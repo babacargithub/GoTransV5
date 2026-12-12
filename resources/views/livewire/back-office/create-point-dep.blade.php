@@ -22,12 +22,24 @@
     <form wire:submit="save" class="space-y-6">
         <flux:field>
             <flux:label>Trajet</flux:label>
-            <flux:select wire:model="trajetId" placeholder="Choisir un trajet…">
+            <flux:select wire:model.live="trajetId" placeholder="Choisir un trajet…">
                 @foreach ($this->trajetOptions as $trajetOption)
                     <flux:select.option :value="$trajetOption['id']" wire:key="trajet-option-{{ $trajetOption['id'] }}">{{ $trajetOption['name'] }}</flux:select.option>
                 @endforeach
             </flux:select>
             <flux:error name="trajetId" />
+        </flux:field>
+
+        <flux:field>
+            <flux:label>Itinéraire (facultatif)</flux:label>
+            <flux:select wire:model="itineraryId" placeholder="Aucun itinéraire">
+                <flux:select.option value="">Aucun itinéraire</flux:select.option>
+                @foreach ($this->itineraryOptions as $itineraryOption)
+                    <flux:select.option :value="$itineraryOption['id']" wire:key="itinerary-option-{{ $itineraryOption['id'] }}">{{ $itineraryOption['name'] }}</flux:select.option>
+                @endforeach
+            </flux:select>
+            <flux:description>Le point sera ajouté à cet itinéraire.</flux:description>
+            <flux:error name="itineraryId" />
         </flux:field>
 
         <flux:field>

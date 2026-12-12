@@ -34,6 +34,13 @@ class PointDepListPageTest extends TestCase
         $this->get(route('back-office.point-deps.index'))->assertRedirect(route('login'));
     }
 
+    public function test_the_page_links_to_the_new_point_depart_page(): void
+    {
+        Livewire::actingAs(User::factory()->create())
+            ->test(PointDepList::class)
+            ->assertSee(route('back-office.point-deps.create'));
+    }
+
     public function test_the_page_lists_the_point_deps_with_their_trajet(): void
     {
         $pointDep = $this->createPointDep();

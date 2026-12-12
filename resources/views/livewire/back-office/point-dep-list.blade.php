@@ -4,6 +4,14 @@
             <flux:heading size="xl" level="1">Points de départ</flux:heading>
             <flux:text class="mt-1">Tous les points de départ, groupés par trajet</flux:text>
         </div>
+
+        <flux:button
+            :href="route('back-office.point-deps.create')"
+            variant="primary"
+            icon="plus"
+        >
+            Nouveau point de départ
+        </flux:button>
     </div>
 
     <x-flash-toasts />

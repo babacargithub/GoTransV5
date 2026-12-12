@@ -42,7 +42,7 @@
         <form wire:submit="reviewBooking" class="space-y-8">
             {{-- Passengers count --}}
             <div>
-                <label for="passengers-count" class="block text-sm font-semibold">Nombre de passagers</label>
+                <label for="passengers-count" class="block text-sm font-semibold">Combien de personnes souhaites-tu réserver ?</label>
                 <select
                     id="passengers-count"
                     wire:model.live="passengersCount"

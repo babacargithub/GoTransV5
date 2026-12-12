@@ -98,7 +98,7 @@ class StudentBookingFormTest extends TestCase
 
         $this->get($this->websiteUrl('/reserver/'.$depart->id))
             ->assertStatus(200)
-            ->assertSee('Nombre de passagers')
+            ->assertSee('Combien de personnes souhaites-tu réserver ?')
             ->assertSee('Wave')
             ->assertSee('Orange Money')
             ->assertSee('<meta name="robots" content="noindex, follow">', false);
