@@ -166,7 +166,7 @@ class PublicWebsiteTrajetPageTest extends TestCase
         $response = $this->get($this->websiteUrl('/caravanes/'.$trajet->slug));
 
         $response->assertStatus(200);
-        $response->assertSee('Thies 8h00 devant la mairie');
+        $response->assertSee('Thies -- 8h00 devant la mairie');
     }
 
     public function test_the_caravane_page_runs_a_bounded_number_of_queries_regardless_of_depart_count(): void

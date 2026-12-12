@@ -413,7 +413,7 @@ class StudentBookingFormTest extends TestCase
 
         Livewire::test(StudentBooking::class, ['depart' => $depart])
             ->set('passengersCount', 1)
-            ->assertSee('Thies 8h00');
+            ->assertSee('Thies -- 8h00');
     }
 
     public function test_a_successful_wave_booking_creates_the_bookings_with_a_shared_uuid_and_redirects_to_wave(): void

@@ -273,8 +273,8 @@ class Bus extends Model
     }
 
     /**
-     * The point départs this bus serves, each formatted with its pickup time, e.g. "Thies 8h00" — or
-     * "Thies 8h00 devant la mairie" when $include_arret_bus is true. Keyed by point départ id so callers
+     * The point départs this bus serves, each formatted with its pickup time, e.g. "Thies -- 8h00" — or
+     * "Thies -- 8h00 devant la mairie" when $include_arret_bus is true. Keyed by point départ id so callers
      * (booking form, caravane page) can use the same list for display and for the id they submit.
      *
      * Point départs come from the bus's itinerary (or, for a bus without one, from its own point-dep
@@ -302,11 +302,12 @@ class Bus extends Model
                 $scheduleRow = $scheduleRowByPointDepId->get($pointDep->id);
                 $busStop = trim((string) ($scheduleRow?->arretBus ?: $pointDep->arret_bus));
 
-                $label = collect([
-                    $pointDep->name,
-                    $scheduleRow?->heureDepart->format('G\hi'),
-                    $include_arret_bus ? $busStop : null,
-                ])->filter(fn (?string $part) => filled($part))->implode(' ');
+                $pickupTime = $scheduleRow?->heureDepart->format('G\hi');
+                $label = filled($pickupTime) ? $pointDep->name.' -- '.$pickupTime : $pointDep->name;
+
+                if ($include_arret_bus && filled($busStop)) {
+                    $label .= ' '.$busStop;
+                }
 
                 return [$pointDep->id => $label];
             });

@@ -72,7 +72,7 @@ class BusPointDepartsWithSchedulesTest extends TestCase
         $this->addScheduleRow($this->kaolackPointDep, '10:30', $this->bus->id);
 
         $this->assertSame(
-            [$this->thiesPointDep->id => 'Thies 8h00', $this->kaolackPointDep->id => 'Kaolack 10h30'],
+            [$this->thiesPointDep->id => 'Thies -- 8h00', $this->kaolackPointDep->id => 'Kaolack -- 10h30'],
             $this->bus->fresh()->pointDepartsWithSchedules()->all()
         );
     }
@@ -83,7 +83,7 @@ class BusPointDepartsWithSchedulesTest extends TestCase
         $this->addScheduleRow($this->kaolackPointDep, '10:30', $this->bus->id);
 
         $this->assertSame(
-            [$this->thiesPointDep->id => 'Thies 8h00 devant la mairie', $this->kaolackPointDep->id => 'Kaolack 10h30'],
+            [$this->thiesPointDep->id => 'Thies -- 8h00 devant la mairie', $this->kaolackPointDep->id => 'Kaolack -- 10h30'],
             $this->bus->fresh()->pointDepartsWithSchedules(include_arret_bus: true)->all()
         );
     }
@@ -92,7 +92,7 @@ class BusPointDepartsWithSchedulesTest extends TestCase
     {
         $this->addScheduleRow($this->thiesPointDep, '07:45', null);
 
-        $this->assertSame('Thies 7h45', $this->bus->fresh()->pointDepartsWithSchedules()->get($this->thiesPointDep->id));
+        $this->assertSame('Thies -- 7h45', $this->bus->fresh()->pointDepartsWithSchedules()->get($this->thiesPointDep->id));
     }
 
     public function test_a_point_depart_without_schedule_is_listed_by_name_and_a_disabled_one_is_left_out(): void

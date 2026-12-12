@@ -130,7 +130,7 @@ class StudentBooking extends Component
     }
 
     /**
-     * Pickup points offered to the customer, each labelled with its time ("Thies 8h00"). They are the
+     * Pickup points offered to the customer, each labelled with its time ("Thies -- 8h00"). They are the
      * ones the chosen bus serves ({@see Bus::pointDepartsWithSchedules()}); a bus without any (no itinerary
      * set up yet) falls back to every point départ of the trajet, by name only.
      *

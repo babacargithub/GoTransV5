@@ -106,7 +106,7 @@
                                         </svg>
                                         <span>Heures de départ</span>
                                     </summary>
-                                    {{-- One line per pickup point, e.g. "Thies 8h00 devant la mairie" (Bus::pointDepartsWithSchedules). --}}
+                                    {{-- One line per pickup point, e.g. "Thies -- 8h00 devant la mairie" (Bus::pointDepartsWithSchedules). --}}
                                     <ul class="mt-2 divide-y divide-line text-xs">
                                         @forelse ($trip['point_departs'] as $pointDepartWithSchedule)
                                             <li class="py-1.5 text-brand-navy">{{ $pointDepartWithSchedule }}</li>
