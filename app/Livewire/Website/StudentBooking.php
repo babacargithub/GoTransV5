@@ -130,7 +130,7 @@ class StudentBooking extends Component
     }
 
     /**
-     * Pickup points offered to the customer, each labelled with its time ("Thies -- 8h00"). They are the
+     * Pickup points offered to the customer, each labelled with its time and bus stop ("Thies -- 8h00 devant la mairie"). They are the
      * ones the chosen bus serves ({@see Bus::pointDepartsWithSchedules()}); a bus without any (no itinerary
      * set up yet) falls back to every point départ of the trajet, by name only.
      *
@@ -143,7 +143,7 @@ class StudentBooking extends Component
             ? $this->depart->buses->firstWhere('id', $this->busId)
             : $this->depart->getBusForBooking();
 
-        $busPointDeparts = $bus?->pointDepartsWithSchedules() ?? collect();
+        $busPointDeparts = $bus?->pointDepartsWithSchedules(include_arret_bus: true) ?? collect();
 
         if ($busPointDeparts->isNotEmpty()) {
             return $busPointDeparts

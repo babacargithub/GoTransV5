@@ -397,7 +397,7 @@ class StudentBookingFormTest extends TestCase
     public function test_the_point_depart_choices_show_the_bus_schedule(): void
     {
         ['trajet' => $trajet, 'depart' => $depart, 'pointDep' => $pointDep] = $this->createBookableDepart();
-        $pointDep->update(['name' => 'Thies']);
+        $pointDep->update(['name' => 'Thies', 'arret_bus' => 'devant la mairie']);
         $bus = $depart->buses()->first();
         $bus->update(['itinerary_id' => Itinerary::create([
             'name' => 'Itinéraire',
@@ -413,7 +413,7 @@ class StudentBookingFormTest extends TestCase
 
         Livewire::test(StudentBooking::class, ['depart' => $depart])
             ->set('passengersCount', 1)
-            ->assertSee('Thies -- 8h00');
+            ->assertSee('Thies -- 8h00 devant la mairie');
     }
 
     public function test_a_successful_wave_booking_creates_the_bookings_with_a_shared_uuid_and_redirects_to_wave(): void
