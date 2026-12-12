@@ -57,6 +57,16 @@
                             </flux:badge>
                         </flux:tooltip>
 
+                        <flux:tooltip content="Modifier les rendez-vous des prochains départs">
+                            <flux:button
+                                size="sm"
+                                variant="filled"
+                                icon="clock"
+                                aria-label="Modifier les rendez-vous des prochains départs"
+                                wire:click="openScheduleManagement({{ $trajetRow['id'] }})"
+                            />
+                        </flux:tooltip>
+
                         <x-back-office.edit-button
                             wire:click="openEditTrajet({{ $trajetRow['id'] }})"
                             label="Modifier le trajet"
@@ -71,6 +81,31 @@
             @endforeach
         </div>
     @endif
+
+    {{-- Rendez-vous des prochains départs du trajet --}}
+    <flux:modal wire:model.self="showScheduleManagementModal" wire:key="trajet-schedule-management-modal" class="w-full max-w-2xl">
+        <div class="space-y-6">
+            <div>
+                <flux:heading size="lg">Rendez-vous des prochains départs</flux:heading>
+                <flux:text class="mt-1">
+                    {{ $this->scheduleManagementTrajetLabel() }} — les modifications s'appliquent aux {{ $this->scheduleManagementDepartsCount() }} départ(s) à venir de l'horaire choisi (tous leurs bus).
+                </flux:text>
+            </div>
+
+            <flux:field>
+                <flux:label>Horaire</flux:label>
+                <flux:select wire:model.live="scheduleManagementHoraireId">
+                    @foreach ($this->scheduleManagementHoraireOptions() as $scheduleManagementHoraire)
+                        <flux:select.option :value="$scheduleManagementHoraire['id']" wire:key="schedule-horaire-{{ $scheduleManagementHoraire['id'] }}">
+                            {{ $scheduleManagementHoraire['name'] }}
+                        </flux:select.option>
+                    @endforeach
+                </flux:select>
+            </flux:field>
+
+            @include('livewire.back-office.partials.schedule-management-widget')
+        </div>
+    </flux:modal>
 
     {{-- Points de départ du trajet --}}
     <flux:modal wire:model.self="showPointDepsDialog" wire:key="trajet-point-deps-dialog" class="w-full max-w-2xl">

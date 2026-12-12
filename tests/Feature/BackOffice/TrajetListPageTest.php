@@ -3,7 +3,10 @@
 namespace Tests\Feature\BackOffice;
 
 use App\Livewire\BackOffice\TrajetList;
+use App\Models\Depart;
 use App\Models\Destination;
+use App\Models\HeureDepart;
+use App\Models\Horaire;
 use App\Models\PointDep;
 use App\Models\Trajet;
 use App\Models\User;
@@ -238,5 +241,94 @@ class TrajetListPageTest extends TestCase
         $component->call('deleteDestination', $destination->id);
 
         $this->assertDatabaseMissing('destinations', ['id' => $destination->id]);
+    }
+
+    /**
+     * A trajet with one point départ and, for each given [horaire, days ahead], a départ with a bus and a
+     * 06:00 pickup time at that point.
+     *
+     * @param  array<int, array{0: Horaire, 1: int}>  $departSpecs
+     * @return array{trajet: Trajet, pointDep: PointDep, heureDeparts: array<int, HeureDepart>}
+     */
+    private function createTrajetWithSchedules(array $departSpecs): array
+    {
+        $trajet = $this->createTrajet();
+        $pointDep = PointDep::create([
+            'name' => 'PD '.uniqid(),
+            'trajet_id' => $trajet->id,
+            'heure_point_dep' => '06:00',
+            'heure_point_dep_soir' => '15:00',
+            'position' => 1,
+        ]);
+
+        $heureDeparts = [];
+        foreach ($departSpecs as [$horaire, $daysAhead]) {
+            $depart = Depart::create([
+                'name' => 'DEPART '.uniqid(),
+                'date' => now()->addDays($daysAhead),
+                'trajet_id' => $trajet->id,
+                'horaire_id' => $horaire->id,
+                'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS,
+                'closed' => false,
+                'locked' => false,
+                'canceled' => false,
+            ]);
+            $bus = $depart->buses()->create(['name' => 'Bus', 'nombre_place' => 50, 'ticket_price' => 4000, 'closed' => false]);
+            $heureDeparts[] = HeureDepart::create([
+                'depart_id' => $depart->id,
+                'bus_id' => $bus->id,
+                'point_dep_id' => $pointDep->id,
+                'heureDepart' => '06:00',
+                'arretBus' => 'Ancien arrêt',
+            ]);
+        }
+
+        return ['trajet' => $trajet, 'pointDep' => $pointDep, 'heureDeparts' => $heureDeparts];
+    }
+
+    public function test_updating_the_schedules_applies_to_every_upcoming_depart_of_the_chosen_horaire_only(): void
+    {
+        $morningHoraire = Horaire::where('periode', Horaire::PERIODE_MATIN)->firstOrFail();
+        $eveningHoraire = Horaire::where('periode', Horaire::PERIODE_APRES_MIDI)->firstOrFail();
+        [
+            'trajet' => $trajet,
+            'heureDeparts' => [$firstMorning, $secondMorning, $evening, $past],
+        ] = $this->createTrajetWithSchedules([[$morningHoraire, 2], [$morningHoraire, 4], [$eveningHoraire, 3], [$morningHoraire, -3]]);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(TrajetList::class)
+            ->call('openScheduleManagement', $trajet->id)
+            ->assertSet('showScheduleManagementModal', true)
+            ->assertSet('scheduleManagementHoraireId', $morningHoraire->id)
+            ->assertCount('scheduleManagementRows', 1)
+            ->set('scheduleManagementRows.0.rendezVousSchedule', '07:30')
+            ->set('scheduleManagementRows.0.rendezVousPoint', 'Nouvel arrêt')
+            ->call('saveScheduleManagementRows')
+            ->assertHasNoErrors();
+
+        foreach ([$firstMorning, $secondMorning] as $updatedHeureDepart) {
+            $updatedHeureDepart->refresh();
+            $this->assertSame('07:30', $updatedHeureDepart->heureDepart->format('H:i'));
+            $this->assertSame('Nouvel arrêt', $updatedHeureDepart->arretBus);
+        }
+        foreach ([$evening, $past] as $untouchedHeureDepart) {
+            $untouchedHeureDepart->refresh();
+            $this->assertSame('06:00', $untouchedHeureDepart->heureDepart->format('H:i'));
+            $this->assertSame('Ancien arrêt', $untouchedHeureDepart->arretBus);
+        }
+    }
+
+    public function test_updating_the_schedules_requires_the_update_schedules_permission(): void
+    {
+        $morningHoraire = Horaire::where('periode', Horaire::PERIODE_MATIN)->firstOrFail();
+        ['trajet' => $trajet, 'heureDeparts' => [$heureDepart]] = $this->createTrajetWithSchedules([[$morningHoraire, 2]]);
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(TrajetList::class)
+            ->call('openScheduleManagement', $trajet->id)
+            ->set('scheduleManagementRows.0.rendezVousSchedule', '07:30')
+            ->call('saveScheduleManagementRows');
+
+        $this->assertSame('06:00', $heureDepart->fresh()->heureDepart->format('H:i'));
     }
 }

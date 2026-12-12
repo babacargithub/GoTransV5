@@ -2,12 +2,18 @@
 
 namespace App\Livewire\BackOffice;
 
+use App\Enums\PermissionName;
+use App\Http\Controllers\DepartController;
 use App\Http\Controllers\PointDepController;
 use App\Http\Controllers\TrajetController;
+use App\Models\Depart;
 use App\Models\Destination;
+use App\Models\HeureDepart;
+use App\Models\Horaire;
 use App\Models\PointDep;
 use App\Models\Trajet;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -61,6 +67,28 @@ class TrajetList extends Component
     public bool $showDeleteTrajetModal = false;
 
     public ?int $deletingTrajetId = null;
+
+    /* ---- rendez-vous of the upcoming départs (shared widget: partials/schedule-management-widget) ---- */
+
+    public bool $showScheduleManagementModal = false;
+
+    public ?int $scheduleManagementTrajetId = null;
+
+    /**
+     * Horaire whose upcoming départs are edited together: a morning and an evening départ of the same
+     * trajet do not share pickup times.
+     */
+    public ?int $scheduleManagementHoraireId = null;
+
+    /**
+     * One row per point de départ ('id' is the point de départ id), shown with the values of the first
+     * upcoming départ concerned.
+     *
+     * @var array<int, array{id: int, pointDepName: string, rendezVousPoint: string, rendezVousSchedule: string, isActive: bool}>
+     */
+    public array $scheduleManagementRows = [];
+
+    public ?string $scheduleManagementFlashMessage = null;
 
     /* ---- point de départ dialog ---- */
 
@@ -318,6 +346,178 @@ class TrajetList extends Component
         $this->showPointDepForm = false;
         $this->pointDepFormErrorMessage = null;
         $this->resetValidation();
+    }
+
+    public function openScheduleManagement(int $trajetId): void
+    {
+        $this->scheduleManagementTrajetId = $trajetId;
+        $this->scheduleManagementHoraireId = $this->scheduleManagementHoraireOptions()[0]['id'] ?? null;
+        $this->scheduleManagementFlashMessage = null;
+        $this->resetValidation();
+        $this->loadScheduleManagementRows();
+        $this->showScheduleManagementModal = true;
+    }
+
+    public function closeScheduleManagement(): void
+    {
+        $this->showScheduleManagementModal = false;
+        $this->scheduleManagementTrajetId = null;
+        $this->scheduleManagementHoraireId = null;
+        $this->scheduleManagementRows = [];
+        $this->scheduleManagementFlashMessage = null;
+        $this->resetValidation();
+    }
+
+    public function updatedScheduleManagementHoraireId(): void
+    {
+        $this->scheduleManagementFlashMessage = null;
+        $this->resetValidation();
+        $this->loadScheduleManagementRows();
+    }
+
+    public function scheduleManagementTrajetLabel(): ?string
+    {
+        return $this->scheduleManagementTrajetId === null
+            ? null
+            : Trajet::findOrFail($this->scheduleManagementTrajetId)->name;
+    }
+
+    /**
+     * Horaires used by the trajet's upcoming départs, for the picker.
+     *
+     * @return array<int, array{id: int, name: string}>
+     */
+    public function scheduleManagementHoraireOptions(): array
+    {
+        if ($this->scheduleManagementTrajetId === null) {
+            return [];
+        }
+
+        $horaireIds = $this->upcomingDepartsForScheduleManagement(withHoraireFilter: false)->pluck('horaire_id')->unique();
+
+        return Horaire::query()
+            ->whereIn('id', $horaireIds)
+            ->orderBy('bus_leave_time')
+            ->get(['id', 'name'])
+            ->map(fn (Horaire $horaire): array => ['id' => $horaire->id, 'name' => (string) $horaire->name])
+            ->all();
+    }
+
+    public function scheduleManagementDepartsCount(): int
+    {
+        return $this->upcomingDepartsForScheduleManagement()->count();
+    }
+
+    /**
+     * Upcoming (not yet left) départs of the trajet, narrowed to the chosen horaire.
+     *
+     * @return Collection<int, Depart>
+     */
+    private function upcomingDepartsForScheduleManagement(bool $withHoraireFilter = true): Collection
+    {
+        if ($this->scheduleManagementTrajetId === null) {
+            return new Collection;
+        }
+
+        return Depart::query()
+            ->where('trajet_id', $this->scheduleManagementTrajetId)
+            ->where('date', '>=', now())
+            ->when($withHoraireFilter, fn ($departs) => $departs->where('horaire_id', $this->scheduleManagementHoraireId))
+            ->orderBy('date')
+            ->get();
+    }
+
+    /**
+     * Heure_departs of the enabled point départs for every upcoming départ concerned (all buses and
+     * départ-wide rows), in point départ order.
+     *
+     * @return Collection<int, HeureDepart>
+     */
+    private function heureDepartsForScheduleManagement(): Collection
+    {
+        return HeureDepart::query()
+            ->whereIn('depart_id', $this->upcomingDepartsForScheduleManagement()->pluck('id'))
+            ->join('point_deps', 'heure_departs.point_dep_id', '=', 'point_deps.id')
+            ->where('point_deps.disabled', false)
+            ->select('heure_departs.*', 'point_deps.position')
+            ->orderBy('point_deps.position')
+            ->orderBy('heure_departs.depart_id')
+            ->with('pointDep')
+            ->get();
+    }
+
+    public function loadScheduleManagementRows(): void
+    {
+        $this->scheduleManagementRows = $this->heureDepartsForScheduleManagement()
+            ->groupBy('point_dep_id')
+            ->map(function ($heureDeparts, $pointDepId): array {
+                $firstHeureDepart = $heureDeparts->first();
+
+                return [
+                    'id' => (int) $pointDepId,
+                    'pointDepName' => (string) $firstHeureDepart->pointDep->name,
+                    'rendezVousPoint' => (string) $firstHeureDepart->arretBus,
+                    'rendezVousSchedule' => $firstHeureDepart->heureDepart->format('H:i'),
+                    'isActive' => ! (bool) $firstHeureDepart->disabled,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Apply every row to the matching heure_departs of all the concerned upcoming départs, through
+     * DepartController@updateBusStopSchedules (the legacy per-départ saver, fed the flat list of ids).
+     */
+    public function saveScheduleManagementRows(): void
+    {
+        if ($this->scheduleManagementRows === []) {
+            return;
+        }
+
+        $this->validate([
+            'scheduleManagementRows.*.rendezVousPoint' => ['required', 'string', 'max:100'],
+            'scheduleManagementRows.*.rendezVousSchedule' => ['required', 'date_format:H:i'],
+        ], [
+            'scheduleManagementRows.*.rendezVousPoint.required' => 'Le point de rendez-vous est obligatoire.',
+            'scheduleManagementRows.*.rendezVousPoint.max' => 'Le point de rendez-vous ne peut pas dépasser 100 caractères.',
+            'scheduleManagementRows.*.rendezVousSchedule.required' => "L'heure de rendez-vous est obligatoire.",
+            'scheduleManagementRows.*.rendezVousSchedule.date_format' => "L'heure de rendez-vous doit être au format HH:MM.",
+        ]);
+
+        if (! PermissionName::UpdateSchedules->allowedForCurrentUser()) {
+            $this->scheduleManagementFlashMessage = PermissionName::UpdateSchedules->unauthorizedMessage();
+
+            return;
+        }
+
+        $editedRowByPointDepId = collect($this->scheduleManagementRows)->keyBy('id');
+        $concernedHeureDeparts = $this->heureDepartsForScheduleManagement();
+
+        $busStopSchedules = $concernedHeureDeparts
+            ->map(function (HeureDepart $heureDepart) use ($editedRowByPointDepId): array {
+                $editedRow = $editedRowByPointDepId[$heureDepart->point_dep_id];
+
+                return [
+                    'id' => $heureDepart->id,
+                    'pointDep' => $editedRow['pointDepName'],
+                    'rendezVousPoint' => $editedRow['rendezVousPoint'],
+                    'rendezVousSchedule' => $editedRow['rendezVousSchedule'],
+                    'disabled' => ! $editedRow['isActive'],
+                ];
+            })
+            ->values()
+            ->all();
+
+        request()->merge(['busStopSchedules' => $busStopSchedules]);
+
+        app(DepartController::class)->updateBusStopSchedules(
+            $this->upcomingDepartsForScheduleManagement()->first(),
+            request()
+        );
+
+        $this->scheduleManagementFlashMessage = 'Les rendez-vous de '.$this->scheduleManagementDepartsCount().' départ(s) à venir ont été enregistrés.';
+        $this->loadScheduleManagementRows();
     }
 
     public function dialogTrajetLabel(): ?string
