@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Depart;
 use App\Models\Destination;
 use App\Models\HeureDepart;
+use App\Models\Itinerary;
 use App\Models\PointDep;
 use App\Models\Trajet;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -140,26 +141,32 @@ class PublicWebsiteTrajetPageTest extends TestCase
         $response->assertSee("Aucun départ n'est programmé", false);
     }
 
-    public function test_the_caravane_page_does_not_embed_pickup_times_and_loads_them_lazily(): void
+    public function test_the_caravane_page_lists_each_buses_pickup_points_with_times_and_bus_stop(): void
     {
         $trajet = $this->createTrajet();
         $depart = $this->createVisibleUpcomingDepart($trajet);
         $bus = $depart->buses()->first();
-        $pointDep = PointDep::create(['name' => 'Gare Routière Lazy '.uniqid(), 'trajet_id' => $trajet->id]);
+        $pointDep = PointDep::create([
+            'name' => 'Thies',
+            'trajet_id' => $trajet->id,
+            'arret_bus' => 'devant la mairie',
+        ]);
+        $bus->update(['itinerary_id' => Itinerary::create([
+            'name' => 'Itinéraire test',
+            'trajet_id' => $trajet->id,
+            'point_deps' => [$pointDep->id],
+        ])->id]);
         HeureDepart::create([
             'depart_id' => $depart->id,
             'bus_id' => $bus->id,
             'point_dep_id' => $pointDep->id,
-            'heureDepart' => '07:30',
+            'heureDepart' => '08:00',
         ]);
 
         $response = $this->get($this->websiteUrl('/caravanes/'.$trajet->slug));
 
         $response->assertStatus(200);
-        // The pickup point is fetched only when the visitor expands "Heures de départ".
-        $response->assertDontSee($pointDep->name);
-        $response->assertSee('data-schedule-url', false);
-        $response->assertSee(route('website.caravanes.schedule', ['depart' => $depart->id]).'?bus='.$bus->id, false);
+        $response->assertSee('Thies 8h00 devant la mairie');
     }
 
     public function test_the_caravane_page_runs_a_bounded_number_of_queries_regardless_of_depart_count(): void
@@ -177,56 +184,6 @@ class PublicWebsiteTrajetPageTest extends TestCase
         // The lean resource eager-loads départs + buses in a handful of queries; the old mobile
         // resource issued several per bus (hundreds on a busy trajet).
         $this->assertLessThan(40, $queryCount, "Caravane page ran {$queryCount} queries");
-    }
-
-    public function test_the_caravane_schedule_endpoint_returns_a_bus_pickup_schedule_as_json(): void
-    {
-        $trajet = $this->createTrajet();
-        $depart = $this->createVisibleUpcomingDepart($trajet);
-        $bus = $depart->buses()->first();
-        $pointDep = PointDep::create([
-            'name' => 'Gare de Thiès '.uniqid(),
-            'trajet_id' => $trajet->id,
-            'arret_bus' => 'Devant la station',
-        ]);
-        HeureDepart::create([
-            'depart_id' => $depart->id,
-            'bus_id' => $bus->id,
-            'point_dep_id' => $pointDep->id,
-            'heureDepart' => '06:15',
-        ]);
-
-        $response = $this->getJson($this->websiteUrl('/caravanes/horaires/'.$depart->id.'?bus='.$bus->id));
-
-        $response->assertStatus(200);
-        $response->assertExactJson([[
-            'name' => $pointDep->name,
-            'arret_bus' => 'Devant la station',
-            'schedule' => '06h15',
-        ]]);
-    }
-
-    public function test_the_caravane_schedule_endpoint_falls_back_to_the_depart_schedule(): void
-    {
-        $trajet = $this->createTrajet();
-        $depart = $this->createVisibleUpcomingDepart($trajet);
-        $bus = $depart->buses()->first();
-        $pointDep = PointDep::create(['name' => 'Arrêt Départ '.uniqid(), 'trajet_id' => $trajet->id]);
-        // A départ-wide pickup time only — the bus has none of its own.
-        HeureDepart::create([
-            'depart_id' => $depart->id,
-            'point_dep_id' => $pointDep->id,
-            'heureDepart' => '08:00',
-        ]);
-
-        $response = $this->getJson($this->websiteUrl('/caravanes/horaires/'.$depart->id.'?bus='.$bus->id));
-
-        $response->assertStatus(200);
-        $response->assertExactJson([[
-            'name' => $pointDep->name,
-            'arret_bus' => null,
-            'schedule' => '08h00',
-        ]]);
     }
 
     public function test_a_caravane_page_shows_a_visible_upcoming_depart_with_its_bus_price(): void

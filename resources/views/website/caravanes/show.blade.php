@@ -29,6 +29,7 @@
             return [array_merge($baseCard, [
                 'key' => 'depart-'.$depart['id'],
                 'bus_id' => null,
+                'point_departs' => [],
                 'bus_type' => 'Bus',
                 'climatise' => false,
                 'price' => $depart['ticket_price'] ?? null,
@@ -39,6 +40,7 @@
         return $buses->map(fn (array $bus) => array_merge($baseCard, [
             'key' => 'depart-'.$depart['id'].'-bus-'.$bus['id'],
             'bus_id' => $bus['id'],
+            'point_departs' => $bus['point_departs'] ?? [],
             'bus_type' => $bus['name'] ?? 'Bus',
             'climatise' => (bool) ($bus['climatise'] ?? false),
             'price' => $bus['ticket_price'] ?? $depart['ticket_price'] ?? null,
@@ -97,22 +99,20 @@
                                     {{ $trip['bus_type'] }}@if ($trip['climatise']) · Climatisé@endif
                                 </p>
 
-                                <details
-                                    class="mt-1.5 group"
-                                    data-schedule
-                                    data-schedule-url="{{ route('website.caravanes.schedule', ['depart' => $trip['depart_id']]) }}{{ $trip['bus_id'] ? '?bus='.$trip['bus_id'] : '' }}"
-                                    data-schedule-fallback="Départ à {{ $trip['time'] }}"
-                                >
+                                <details class="mt-1.5 group">
                                     <summary class="flex items-center gap-1.5 text-brand-navy text-xs font-semibold cursor-pointer list-none active:text-brand-cyan">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                             <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2"/>
                                         </svg>
                                         <span>Heures de départ</span>
                                     </summary>
-                                    {{-- Filled in on first expand by the @push('scripts') block; this
-                                         fallback is what no-JS visitors and failed fetches see. --}}
-                                    <ul class="mt-2 divide-y divide-line text-xs" data-schedule-list>
-                                        <li class="py-1.5 text-muted-foreground">Départ à {{ $trip['time'] }}</li>
+                                    {{-- One line per pickup point, e.g. "Thies 8h00 devant la mairie" (Bus::pointDepartsWithSchedules). --}}
+                                    <ul class="mt-2 divide-y divide-line text-xs">
+                                        @forelse ($trip['point_departs'] as $pointDepartWithSchedule)
+                                            <li class="py-1.5 text-brand-navy">{{ $pointDepartWithSchedule }}</li>
+                                        @empty
+                                            <li class="py-1.5 text-muted-foreground">Départ à {{ $trip['time'] }}</li>
+                                        @endforelse
                                     </ul>
                                 </details>
 
@@ -169,72 +169,4 @@
             @endforelse
         </div>
     </section>
-
-    @push('scripts')
-        <script>
-            // Lazy-load a départ card's pickup schedule the first time the visitor expands it,
-            // so the caravane page itself runs no per-départ schedule queries.
-            document.querySelectorAll('details[data-schedule]').forEach(function (details) {
-                details.addEventListener('toggle', function onToggle() {
-                    if (! details.open || details.dataset.scheduleLoaded) {
-                        return;
-                    }
-                    details.dataset.scheduleLoaded = 'true';
-
-                    var list = details.querySelector('[data-schedule-list]');
-                    var fallback = details.dataset.scheduleFallback;
-
-                    var renderMessage = function (message) {
-                        list.innerHTML = '<li class="py-1.5 text-muted-foreground"></li>';
-                        list.firstChild.textContent = message;
-                    };
-
-                    fetch(details.dataset.scheduleUrl, { headers: { 'Accept': 'application/json' } })
-                        .then(function (response) {
-                            if (! response.ok) {
-                                throw new Error('Unable to load schedule');
-                            }
-                            return response.json();
-                        })
-                        .then(function (stops) {
-                            if (! Array.isArray(stops) || stops.length === 0) {
-                                renderMessage(fallback);
-                                return;
-                            }
-
-                            list.innerHTML = '';
-                            stops.forEach(function (stop) {
-                                var row = document.createElement('li');
-                                row.className = 'flex items-start justify-between gap-3 py-1.5';
-
-                                var left = document.createElement('span');
-                                left.className = 'min-w-0';
-                                var name = document.createElement('span');
-                                name.className = 'text-brand-navy';
-                                name.textContent = stop.name || '';
-                                left.appendChild(name);
-                                if (stop.arret_bus) {
-                                    var arret = document.createElement('span');
-                                    arret.className = 'block text-muted-foreground';
-                                    arret.textContent = stop.arret_bus;
-                                    left.appendChild(arret);
-                                }
-
-                                var time = document.createElement('span');
-                                time.className = 'shrink-0 font-semibold text-brand-navy';
-                                time.textContent = stop.schedule || '';
-
-                                row.appendChild(left);
-                                row.appendChild(time);
-                                list.appendChild(row);
-                            });
-                        })
-                        .catch(function () {
-                            details.dataset.scheduleLoaded = '';
-                            renderMessage(fallback);
-                        });
-                });
-            });
-        </script>
-    @endpush
 </x-layouts.website>

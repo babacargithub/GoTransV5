@@ -11,6 +11,7 @@ use App\Manager\BookingManager;
 use App\Models\Amicale;
 use App\Models\AppParams;
 use App\Models\Booking;
+use App\Models\Bus;
 use App\Models\Depart;
 use App\Services\AmicaleService;
 use Illuminate\Contracts\View\View;
@@ -129,11 +130,28 @@ class StudentBooking extends Component
     }
 
     /**
+     * Pickup points offered to the customer, each labelled with its time ("Thies 8h00"). They are the
+     * ones the chosen bus serves ({@see Bus::pointDepartsWithSchedules()}); a bus without any (no itinerary
+     * set up yet) falls back to every point départ of the trajet, by name only.
+     *
      * @return array<int, array{id: int, name: string}>
      */
     #[Computed]
     public function pointDepartOptions(): array
     {
+        $bus = $this->busId !== null
+            ? $this->depart->buses->firstWhere('id', $this->busId)
+            : $this->depart->getBusForBooking();
+
+        $busPointDeparts = $bus?->pointDepartsWithSchedules() ?? collect();
+
+        if ($busPointDeparts->isNotEmpty()) {
+            return $busPointDeparts
+                ->map(fn (string $label, int $pointDepartId): array => ['id' => $pointDepartId, 'name' => $label])
+                ->values()
+                ->all();
+        }
+
         return collect($this->trajetResource['pointDeparts'] ?? [])
             ->map(fn ($pointDepart): array => [
                 'id' => (int) $pointDepart['id'],

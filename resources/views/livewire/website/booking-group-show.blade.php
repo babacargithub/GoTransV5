@@ -14,7 +14,7 @@
     @if ($depart)
         <p class="mt-1 text-lg">{{ $depart->name }}</p>
         @if ($departDate)
-            <p class="text-sm text-muted-foreground">{{ ucfirst($departDate->translatedFormat('l j F Y')) }} à {{ $departDate->format('H\hi') }}</p>
+            <p class="text-sm text-muted-foreground">{{ ucfirst($departDate->translatedFormat('l j F Y')) }}</p>
         @endif
     @endif
 

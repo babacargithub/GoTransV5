@@ -5,13 +5,23 @@
             <flux:text class="mt-1">{{ $showPastDeparts ? 'Départs passés' : 'Départs à venir' }}</flux:text>
         </div>
 
-        <flux:button
-            :href="route('back-office.departs.create')"
-            variant="primary"
-            icon="plus"
-        >
-            Nouveau départ
-        </flux:button>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <flux:button
+                :href="route('back-office.point-deps.create')"
+                variant="filled"
+                icon="map-pin"
+            >
+                Nouveau point de départ
+            </flux:button>
+
+            <flux:button
+                :href="route('back-office.departs.create')"
+                variant="primary"
+                icon="plus"
+            >
+                Nouveau départ
+            </flux:button>
+        </div>
     </div>
 
     <x-flash-toasts />

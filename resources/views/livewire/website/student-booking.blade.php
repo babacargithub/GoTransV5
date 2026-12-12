@@ -19,7 +19,7 @@
 
     <header class="mb-8">
         <h1 class="text-3xl font-bold">Réserver — {{ $routeLabel }}</h1>
-        <p class="mt-1 text-lg">{{ ucfirst($departDate->translatedFormat('l j F Y')) }} à {{ $departDate->format('H\hi') }}</p>
+        <p class="mt-1 text-lg">{{ ucfirst($departDate->translatedFormat('l j F Y')) }}</p>
         @if ($ticketPrice > 0)
             <p class="mt-1 text-sm text-muted-foreground">
                 Prix du billet : <span class="font-semibold text-brand-navy">{{ number_format($ticketPrice, 0, ',', ' ') }} CFA</span> par personne

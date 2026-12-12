@@ -35,6 +35,7 @@ use App\Livewire\BackOffice\AppParamsPage;
 use App\Livewire\BackOffice\BusBookings;
 use App\Livewire\BackOffice\CaisseBalancesPage;
 use App\Livewire\BackOffice\CreateDepart;
+use App\Livewire\BackOffice\CreatePointDep;
 use App\Livewire\BackOffice\DepartCostReportList;
 use App\Livewire\BackOffice\DepartCostReportPage;
 use App\Livewire\BackOffice\DepartFeedbackCallQueue;
@@ -188,13 +189,6 @@ Route::domain('{'.ResolveAmicaleFromSubdomain::HOST_ROUTE_PARAMETER.'}')
             });
 
             Route::get('robots.txt', [SeoFilesController::class, 'publicWebsiteRobots'])->name('robots');
-
-            // Pickup schedule for one départ card, fetched on demand when a visitor expands
-            // "Heures de départ" (keeps the caravane page itself free of per-départ schedule queries).
-            // Not full-HTML cached: tiny JSON, and its data (heure_departs) is outside the cache
-            // invalidation set.
-            Route::get('caravanes/horaires/{depart}', [MobileAppController::class, 'caravaneDepartSchedule'])
-                ->name('caravanes.schedule');
         });
 
         // Student booking funnel — collects the passengers then hands the payload to the
@@ -268,6 +262,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('avis-clients/{departFeedback}/enregistrement', [DepartFeedbackRecordingController::class, 'show'])
         ->name('depart-feedbacks.recording');
 
+    Route::get('point-deps/create', CreatePointDep::class)->name('point-deps.create');
     Route::get('point-deps', PointDepList::class)->name('point-deps.index');
     Route::get('itineraires', ItineraireList::class)->name('itineraires.index');
     Route::get('horaires', HoraireList::class)->name('horaires.index');

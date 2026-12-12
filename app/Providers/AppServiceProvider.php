@@ -7,6 +7,10 @@ use App\Http\Middleware\ResolveAmicaleFromSubdomain;
 use App\Models\Amicale;
 use App\Models\Bus;
 use App\Models\Depart;
+use App\Models\HeureDepart;
+use App\Models\Itinerary;
+use App\Models\PointDep;
+use App\Models\PointDepBus;
 use App\Models\PromotionalMessage;
 use App\Models\Trajet;
 use App\Models\Vehicule;
@@ -29,6 +33,10 @@ class AppServiceProvider extends ServiceProvider
         PromotionalMessage::class,
         Vehicule::class,
         Amicale::class,
+        HeureDepart::class,
+        PointDep::class,
+        PointDepBus::class,
+        Itinerary::class,
     ];
 
     /**

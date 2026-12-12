@@ -13,6 +13,10 @@ class Itinerary extends Model
 
     public $timestamps = false;
 
+    private ?Collection $memoizedPointDeparts = null;
+
+    private ?string $memoizedPointDepartsKey = null;
+
     protected $fillable = [
         'name',
         'trajet_id',
@@ -31,9 +35,22 @@ class Itinerary extends Model
 
     }
 
+    /**
+     * Point départs of this itinerary. Remembered per instance (and per point_deps value) so buses sharing
+     * one eager-loaded itinerary cost a single query.
+     *
+     * @return Collection<int, PointDep>
+     */
     public function pointDeparts(): Collection
     {
-        return PointDep::whereIn('id', $this->point_deps)->get();
+        $pointDepIds = $this->point_deps ?? [];
+        $memoKey = json_encode($pointDepIds);
 
+        if ($this->memoizedPointDepartsKey !== $memoKey || $this->memoizedPointDeparts === null) {
+            $this->memoizedPointDeparts = PointDep::whereIn('id', $pointDepIds)->get();
+            $this->memoizedPointDepartsKey = $memoKey;
+        }
+
+        return $this->memoizedPointDeparts;
     }
 }

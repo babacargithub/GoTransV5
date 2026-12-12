@@ -9,6 +9,8 @@ use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Depart;
 use App\Models\Destination;
+use App\Models\HeureDepart;
+use App\Models\Itinerary;
 use App\Models\PointDep;
 use App\Models\Ticket;
 use App\Models\Trajet;
@@ -390,6 +392,28 @@ class StudentBookingFormTest extends TestCase
             ->call('acknowledgeSummary')
             ->assertSet('showNonRefundableWarning', true)
             ->assertSee("n'est pas remboursable");
+    }
+
+    public function test_the_point_depart_choices_show_the_bus_schedule(): void
+    {
+        ['trajet' => $trajet, 'depart' => $depart, 'pointDep' => $pointDep] = $this->createBookableDepart();
+        $pointDep->update(['name' => 'Thies']);
+        $bus = $depart->buses()->first();
+        $bus->update(['itinerary_id' => Itinerary::create([
+            'name' => 'Itinéraire',
+            'trajet_id' => $trajet->id,
+            'point_deps' => [$pointDep->id],
+        ])->id]);
+        HeureDepart::create([
+            'depart_id' => $depart->id,
+            'bus_id' => $bus->id,
+            'point_dep_id' => $pointDep->id,
+            'heureDepart' => '08:00',
+        ]);
+
+        Livewire::test(StudentBooking::class, ['depart' => $depart])
+            ->set('passengersCount', 1)
+            ->assertSee('Thies 8h00');
     }
 
     public function test_a_successful_wave_booking_creates_the_bookings_with_a_shared_uuid_and_redirects_to_wave(): void

@@ -87,44 +87,6 @@ class MobileAppController extends Controller
     }
 
     /**
-     * Pickup schedule ("Heures de départ") for one départ, loaded lazily by the public website
-     * caravane page when a visitor expands a départ card. Returns the given bus's own pickup times
-     * when it has any, otherwise the départ-wide schedule — the same resolution the mobile départ
-     * list uses per bus.
-     */
-    public function caravaneDepartSchedule(Depart $depart, Request $request): JsonResponse
-    {
-        $busId = $request->integer('bus') ?: null;
-
-        $busStops = $busId !== null
-            ? HeureDepart::query()
-                ->where('bus_id', $busId)
-                ->whereHas('bus', fn ($query) => $query->where('depart_id', $depart->id))
-                ->with('pointDep')
-                ->orderBy('heureDepart')
-                ->get()
-            : collect();
-
-        if ($busStops->isEmpty()) {
-            $busStops = $depart->heuresDeparts()
-                ->with('pointDep')
-                ->orderBy('heureDepart')
-                ->get();
-        }
-
-        $schedule = $busStops
-            ->map(fn (HeureDepart $stop) => [
-                'name' => $stop->pointDep?->name,
-                'arret_bus' => $stop->pointDep?->arret_bus,
-                'schedule' => $stop->heureDepart?->format('H\hi'),
-            ])
-            ->filter(fn (array $stop) => filled($stop['name']) && filled($stop['schedule']))
-            ->values();
-
-        return response()->json($schedule);
-    }
-
-    /**
      * @throws RequestException
      * @throws GuzzleException
      * @throws ConnectionException

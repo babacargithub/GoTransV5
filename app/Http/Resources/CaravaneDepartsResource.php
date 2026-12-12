@@ -19,9 +19,9 @@ use Illuminate\Support\Collection;
  * The mobile app's {@see MobileTrajetDepartsResource} carries per-bus point départs, destinations,
  * attachments and discount fields the website never renders, and resolves them with a query per bus
  * (hundreds of queries on a busy trajet). This resource returns only the fields the caravane page
- * uses and eager-loads everything it needs in 3 queries (départs + buses + one shared promo table),
- * while reusing the same bus-selection rule ({@see Depart::getBusesForBooking()}). Départ pickup
- * times are loaded lazily by the page (MobileAppController::caravaneDepartSchedule()), not here.
+ * uses and eager-loads everything it needs in 3 queries (départs + buses + one shared promo table) plus a handful for pickup points and times,
+ * while reusing the same bus-selection rule ({@see Depart::getBusesForBooking()}). Each bus's pickup
+ * points and times come from {@see Bus::pointDepartsWithSchedules()}, fed by relations eager-loaded here.
  *
  * @property-read Trajet $resource
  */
@@ -67,6 +67,7 @@ class CaravaneDepartsResource extends JsonResource
                         'name' => $bus->vehicule?->name ?? 'Bus ordinaire',
                         'climatise' => (bool) $bus->vehicule?->climatise,
                         'ticket_price' => $bus->ticket_price,
+                        'point_departs' => $bus->pointDepartsWithSchedules(include_arret_bus: true)->values()->all(),
                     ])->values()->all(),
                 ];
             })->values()->all(),
@@ -88,7 +89,7 @@ class CaravaneDepartsResource extends JsonResource
             ->where('date', '>=', now())
             ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
             ->orderBy('date')
-            ->with(['buses' => fn ($query) => $query->with('vehicule')->withExists([
+            ->with(['heuresDeparts', 'buses' => fn ($query) => $query->with(['vehicule', 'itinerary', 'heuresDeparts', 'pointDeparts.pointDep'])->withExists([
                 'seats as has_available_seat' => fn ($seatsQuery) => $seatsQuery->whereNotExists(
                     fn ($bookingQuery) => $bookingQuery->select('id')
                         ->from('bookings')

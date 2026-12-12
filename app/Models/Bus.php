@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection as SupportCollection;
 
 class Bus extends Model
 {
@@ -269,6 +270,61 @@ class Bus extends Model
     {
         return $this->hasMany(PointDepBus::class);
 
+    }
+
+    /**
+     * The point départs this bus serves, each formatted with its pickup time, e.g. "Thies 8h00" — or
+     * "Thies 8h00 devant la mairie" when $include_arret_bus is true. Keyed by point départ id so callers
+     * (booking form, caravane page) can use the same list for display and for the id they submit.
+     *
+     * Point départs come from the bus's itinerary (or, for a bus without one, from its own point-dep
+     * links). Times come from the bus's own schedule rows, falling back to the départ-wide rows when the
+     * bus has none; a point départ with no time is listed by name alone. Reads the `heuresDeparts`,
+     * `itinerary`, `pointDeparts` and `depart` relations from memory when they are eager-loaded.
+     *
+     * @return SupportCollection<int, string>
+     */
+    public function pointDepartsWithSchedules(bool $include_arret_bus = false): SupportCollection
+    {
+        $scheduleRows = $this->heuresDeparts->where('disabled', false)->whereNotNull('heureDepart');
+
+        if ($scheduleRows->isEmpty()) {
+            $scheduleRows = $this->depart->heuresDeparts
+                ->whereNull('bus_id')
+                ->where('disabled', false)
+                ->whereNotNull('heureDepart');
+        }
+
+        $scheduleRowByPointDepId = $scheduleRows->sortBy('heureDepart')->keyBy('point_dep_id');
+
+        return $this->servedPointDeparts()
+            ->mapWithKeys(function (PointDep $pointDep) use ($scheduleRowByPointDepId, $include_arret_bus): array {
+                $scheduleRow = $scheduleRowByPointDepId->get($pointDep->id);
+                $busStop = trim((string) ($scheduleRow?->arretBus ?: $pointDep->arret_bus));
+
+                $label = collect([
+                    $pointDep->name,
+                    $scheduleRow?->heureDepart->format('G\hi'),
+                    $include_arret_bus ? $busStop : null,
+                ])->filter(fn (?string $part) => filled($part))->implode(' ');
+
+                return [$pointDep->id => $label];
+            });
+    }
+
+    /**
+     * Enabled point départs of this bus: its itinerary's when it has one, otherwise those linked directly
+     * to the bus.
+     *
+     * @return SupportCollection<int, PointDep>
+     */
+    private function servedPointDeparts(): SupportCollection
+    {
+        $pointDeparts = $this->itinerary !== null
+            ? $this->itinerary->pointDeparts()
+            : $this->pointDeparts->where('disabled', false)->map->pointDep->filter();
+
+        return $pointDeparts->where('disabled', false)->values();
     }
 
     public function destinations(): HasMany
