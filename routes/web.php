@@ -25,6 +25,7 @@ use App\Livewire\Ambassador\PayoutsPage as AmbassadorPayouts;
 use App\Livewire\Ambassador\SponsoredAmbassadors;
 use App\Livewire\Amicale\Home as AmicaleHome;
 use App\Livewire\BackOffice\AccountListPage;
+use App\Livewire\BackOffice\ActivityLog;
 use App\Livewire\BackOffice\AddBusToDepart;
 use App\Livewire\BackOffice\AmbassadorDocumentList;
 use App\Livewire\BackOffice\AmbassadorList;
@@ -276,6 +277,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('users', UserAccessManagement::class)->name('users.index');
     Route::get('vehicules', VehiculeList::class)->name('vehicules.index');
     Route::get('parametres', AppParamsPage::class)->name('parametres.index');
+    Route::get('activites', ActivityLog::class)->name('activities.index');
 
     Route::get('caisses', CaisseBalancesPage::class)->name('caisses.index');
     Route::get('comptes', AccountListPage::class)->name('comptes.index');

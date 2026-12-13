@@ -101,6 +101,7 @@
                         <flux:navmenu.item icon="shield-check" :href="route('back-office.users.index')" :current="request()->routeIs('back-office.users.*')">Gestion des utilisateurs</flux:navmenu.item>
                         <flux:navmenu.item icon="arrows-right-left" :href="route('back-office.trajets.index')" :current="request()->routeIs('back-office.trajets.*')">Trajets</flux:navmenu.item>
                         <flux:navmenu.item icon="truck" :href="route('back-office.vehicules.index')" :current="request()->routeIs('back-office.vehicules.*')">Véhicules</flux:navmenu.item>
+                        <flux:navmenu.item icon="clipboard-document-list" :href="route('back-office.activities.index')" :current="request()->routeIs('back-office.activities.*')">Activités</flux:navmenu.item>
                         <flux:navmenu.item icon="adjustments-horizontal" :href="route('back-office.parametres.index')" :current="request()->routeIs('back-office.parametres.*')">Paramètres</flux:navmenu.item>
                     </flux:navmenu>
                 </flux:dropdown>
@@ -179,6 +180,7 @@
                         <flux:menu.item icon="shield-check" :href="route('back-office.users.index')">Gestion des utilisateurs</flux:menu.item>
                         <flux:menu.item icon="arrows-right-left" :href="route('back-office.trajets.index')">Trajets</flux:menu.item>
                         <flux:menu.item icon="truck" :href="route('back-office.vehicules.index')">Véhicules</flux:menu.item>
+                        <flux:menu.item icon="clipboard-document-list" :href="route('back-office.activities.index')">Activités</flux:menu.item>
                         <flux:menu.item icon="adjustments-horizontal" :href="route('back-office.parametres.index')">Paramètres</flux:menu.item>
                     </flux:menu.group>
                 @endif
