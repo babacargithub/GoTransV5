@@ -9,11 +9,13 @@
     @param bool  $canModify    show the "Modifier" button (default true)
     @param bool  $canCancel    show the "Annuler" button (default true)
     @param bool  $canTransfer  show the "Transférer" button (default true)
+    @param bool  $canRestore   show the "Remettre" button of a cancelled booking (default false)
 --}}
 @php
     $canModify ??= true;
     $canCancel ??= true;
     $canTransfer ??= true;
+    $canRestore ??= false;
     $canTransfer = $canTransfer
         && app(\App\Http\Controllers\BookingController::class)
             ->isBookingTransferAllowedForCurrentUser((bool) ($booking['isPassed'] ?? false));
@@ -32,6 +34,19 @@
                 icon:class="text-amber-600 dark:text-amber-400"
                 aria-label="Modifier la réservation"
                 wire:click="openBookingEditModal({{ $booking['id'] }})"
+            />
+        </flux:tooltip>
+    @endif
+
+    @if ($canRestore)
+        <flux:tooltip content="Remettre la réservation">
+            <flux:button
+                size="sm"
+                variant="ghost"
+                icon="arrow-uturn-left"
+                icon:class="text-emerald-600 dark:text-emerald-400"
+                aria-label="Remettre la réservation"
+                wire:click="askToConfirmBookingRestoration({{ $booking['id'] }})"
             />
         </flux:tooltip>
     @endif

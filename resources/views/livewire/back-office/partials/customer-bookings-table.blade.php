@@ -7,11 +7,13 @@
     @param bool   $canCancel      show the "Annuler" row action
     @param bool   $canTransfer    show the "Transférer" row action
     @param string $emptyMessage   text shown when there are no rows
+    @param bool   $showCustomerColumn  add a "Client" column (group results span several customers)
 --}}
 @php
     $canModify ??= true;
     $canCancel ??= true;
     $canTransfer ??= true;
+    $showCustomerColumn ??= false;
 @endphp
 
 @if (count($rows) === 0)
@@ -22,6 +24,9 @@
     <div class="overflow-x-auto">
         <flux:table>
             <flux:table.columns>
+                @if ($showCustomerColumn)
+                    <flux:table.column>Client</flux:table.column>
+                @endif
                 <flux:table.column>Siège</flux:table.column>
                 <flux:table.column>Départ</flux:table.column>
                 <flux:table.column>Bus</flux:table.column>
@@ -36,6 +41,13 @@
                 @foreach ($rows as $booking)
                     @php($rowIsCancelled = ! empty($booking['isCancelled']))
                     <flux:table.row wire:key="search-booking-{{ $booking['id'] }}">
+                        @if ($showCustomerColumn)
+                            <flux:table.cell class="whitespace-nowrap">
+                                <div class="font-medium">{{ $booking['client']['fullName'] }}</div>
+                                <div class="text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $booking['client']['phoneNumber'] }}</div>
+                            </flux:table.cell>
+                        @endif
+
                         <flux:table.cell variant="strong">
                             <div class="flex items-center gap-2">
                                 @if ($booking['seatNumber'])
@@ -111,6 +123,7 @@
                                 'canModify' => $canModify && empty($booking['isCancelled']),
                                 'canCancel' => $canCancel && empty($booking['isCancelled']),
                                 'canTransfer' => $canTransfer && empty($booking['isCancelled']),
+                                'canRestore' => ! empty($booking['isCancelled']),
                             ])
                         </flux:table.cell>
                     </flux:table.row>

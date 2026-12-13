@@ -23,7 +23,7 @@
                     kbd="⌘K"
                     size="sm"
                     icon="magnifying-glass"
-                    placeholder="Numéro de téléphone…"
+                    placeholder="Téléphone ou n° de groupe…"
                     autofocus
                     x-on:keydown.escape="$wire.toggleSearchInput()"
                 />
@@ -38,7 +38,7 @@
                 wire:click="toggleSearchInput"
             />
         @else
-            <flux:tooltip content="Rechercher un client">
+            <flux:tooltip content="Rechercher un client ou un groupe de réservations">
                 <flux:button
                     size="sm"
                     variant="subtle"
@@ -69,9 +69,48 @@
 
     {{-- Résultat de la recherche --}}
     @php($customerHeader = $this->customerHeader)
+    @php($groupHeader = $this->groupHeader)
 
     <flux:modal wire:model.self="showResultDialog" wire:key="global-search-result" class="w-full max-w-5xl">
-        @if ($customerHeader === null)
+        @if ($groupHeader !== null)
+            <div class="space-y-6">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="space-y-1">
+                        <flux:heading size="lg">Groupe de réservations</flux:heading>
+                        <flux:text class="font-mono text-sm font-medium">{{ $groupHeader['groupId'] }}</flux:text>
+                    </div>
+
+                    <flux:badge color="blue" size="lg" icon="ticket">
+                        {{ $groupHeader['activeBookings'] }} / {{ $groupHeader['totalBookings'] }} réservation(s) en cours
+                    </flux:badge>
+                </div>
+
+                @if ($flashStatusMessage)
+                    <flux:callout variant="success" icon="check-circle" wire:key="search-group-flash-status">
+                        <flux:callout.text>{{ $flashStatusMessage }}</flux:callout.text>
+                    </flux:callout>
+                @endif
+
+                @if ($flashErrorMessage)
+                    <flux:callout variant="danger" icon="exclamation-triangle" wire:key="search-group-flash-error">
+                        <flux:callout.text>{{ $flashErrorMessage }}</flux:callout.text>
+                    </flux:callout>
+                @endif
+
+                @include('livewire.back-office.partials.customer-bookings-table', [
+                    'rows' => $this->groupBookingRows,
+                    'canModify' => true,
+                    'canCancel' => true,
+                    'canTransfer' => true,
+                    'showCustomerColumn' => true,
+                    'emptyMessage' => 'Aucune réservation dans ce groupe.',
+                ])
+
+                <div class="flex justify-end">
+                    <flux:button variant="ghost" wire:click="closeResultDialog">Fermer</flux:button>
+                </div>
+            </div>
+        @elseif ($customerHeader === null)
             <flux:callout icon="information-circle">
                 <flux:callout.text>Le client n'est plus disponible.</flux:callout.text>
             </flux:callout>

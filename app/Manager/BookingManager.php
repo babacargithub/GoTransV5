@@ -2,12 +2,15 @@
 
 namespace App\Manager;
 
+use App\Enums\OrangeMoneyRefundStatus;
 use App\Http\Controllers\WavePaiementController;
 use App\Jobs\RecordTicketPaymentInCaisse;
+use App\Models\AccountTransaction;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\BusSeat;
 use App\Models\Depart;
+use App\Models\OrangeMoneyRefund;
 use App\Models\Seat;
 use App\Models\Ticket;
 use App\Models\TicketPayment;
@@ -298,6 +301,87 @@ class BookingManager
         } catch (\Throwable $exception) {
             report($exception);
         }
+    }
+
+    /**
+     * Puts a cancelled booking back: it gets a free seat again and is live as before.
+     *
+     * Refused (with a message meant for the operator) when the booking is not cancelled, its départ is closed or
+     * frozen, its bus is closed or has no seat left, the customer already holds another live booking on the
+     * départ, or its ticket was refunded (the money has left: a new sale is needed instead). Ambassador earnings
+     * cancelled with the booking stay cancelled — their accounting reserve was already released.
+     *
+     * @throws UnprocessableEntityHttpException
+     */
+    public function restoreCancelledBooking(Booking $cancelledBooking): void
+    {
+        if (! $cancelledBooking->trashed()) {
+            throw new UnprocessableEntityHttpException("Cette réservation n'est pas annulée.");
+        }
+
+        $depart = $cancelledBooking->depart;
+        $bus = $cancelledBooking->bus;
+
+        if ($depart === null || $bus === null) {
+            throw new UnprocessableEntityHttpException('Le départ ou le bus de cette réservation est annulé : impossible de la remettre.');
+        }
+
+        if ($depart->isClosed() || $depart->locked) {
+            throw new UnprocessableEntityHttpException('Le départ est fermé ou gelé : impossible de remettre cette réservation.');
+        }
+
+        if ($bus->isClosed()) {
+            throw new UnprocessableEntityHttpException('Le bus est fermé : impossible de remettre cette réservation.');
+        }
+
+        if ($bus->isFull() || ! $bus->hasEnoughSeatsForBookings(1)) {
+            throw new UnprocessableEntityHttpException("Le bus est plein : il n'y a plus de place pour remettre cette réservation.");
+        }
+
+        if ($this->hasRefundedTicket($cancelledBooking)) {
+            throw new UnprocessableEntityHttpException('Le ticket de cette réservation a été remboursé : impossible de la remettre.');
+        }
+
+        $customerHasLiveBookingOnDepart = Booking::query()
+            ->where('customer_id', $cancelledBooking->customer_id)
+            ->where('depart_id', $cancelledBooking->depart_id)
+            ->whereKeyNot($cancelledBooking->getKey())
+            ->exists();
+
+        if ($customerHasLiveBookingOnDepart) {
+            throw new UnprocessableEntityHttpException('Ce client a déjà une réservation en cours sur ce départ.');
+        }
+
+        DB::transaction(function () use ($cancelledBooking, $bus): void {
+            $seatToBook = $bus->getOneAvailableSeat();
+            $seatToBook->book();
+            $seatToBook->save();
+
+            $cancelledBooking->restore();
+            $cancelledBooking->seat()->associate($seatToBook);
+            $cancelledBooking->deleted_by = null;
+            $cancelledBooking->save();
+        });
+    }
+
+    /**
+     * Whether money was sent back for the booking's ticket (ledger refund, or a non-failed Orange Money refund).
+     */
+    private function hasRefundedTicket(Booking $booking): bool
+    {
+        if ($booking->ticket_id === null) {
+            return false;
+        }
+
+        $ledgerRefundExists = AccountTransaction::query()
+            ->where('reference_type', 'TICKET_REFUND')
+            ->where('reference_id', $booking->ticket_id)
+            ->exists();
+
+        return $ledgerRefundExists || OrangeMoneyRefund::query()
+            ->where('booking_id', $booking->id)
+            ->where('status', '!=', OrangeMoneyRefundStatus::Failed->value)
+            ->exists();
     }
 
     public function cancelAmbassadorEarningsOfBooking(Booking $cancelledBooking): void

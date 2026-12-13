@@ -4,6 +4,7 @@ namespace App\Livewire\BackOffice\Concerns;
 
 use App\Enums\PermissionName;
 use App\Http\Controllers\BookingController;
+use App\Manager\BookingManager;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\Depart;
@@ -195,6 +196,11 @@ trait ManagesBookingActions
         $this->openConfirmationModal($bookingId, 'cancel-booking');
     }
 
+    public function askToConfirmBookingRestoration(int $bookingId): void
+    {
+        $this->openConfirmationModal($bookingId, 'restore-booking');
+    }
+
     public function askToConfirmRefund(int $bookingId): void
     {
         $this->openConfirmationModal($bookingId, 'refund-booking');
@@ -227,6 +233,12 @@ trait ManagesBookingActions
                 'body' => 'La réservation sera annulée et le siège éventuellement attribué sera libéré. Cette action est irréversible.',
                 'confirmLabel' => 'Annuler la réservation',
                 'confirmVariant' => 'danger',
+            ],
+            'restore-booking' => [
+                'heading' => 'Remettre la réservation',
+                'body' => "La réservation annulée sera remise : un siège libre lui sera attribué. Elle n'est remise que si le départ n'est ni fermé ni gelé et que le bus est ouvert avec assez de places.",
+                'confirmLabel' => 'Remettre la réservation',
+                'confirmVariant' => 'primary',
             ],
             'refund-booking' => [
                 'heading' => 'Rembourser la réservation',
@@ -276,6 +288,7 @@ trait ManagesBookingActions
         match ($actionName) {
             'cancel-booking' => $this->cancelBooking($bookingId),
             'refund-booking' => $this->refundBooking($bookingId),
+            'restore-booking' => $this->restoreBooking($bookingId),
             default => $this->handleHostConfirmationAction($actionName, $bookingId),
         };
     }
@@ -311,6 +324,47 @@ trait ManagesBookingActions
         try {
             app(BookingController::class)->cancelBooking($booking);
             $this->flashStatusMessage = 'Réservation de '.$customerFullName.' annulée.';
+        } catch (\Throwable $exception) {
+            $this->flashErrorMessage = $exception->getMessage();
+        }
+
+        $this->refreshBookingRows();
+    }
+
+    /**
+     * Resolve a cancelled (soft-deleted) booking for {@see restoreBooking()}. Hosts that list cancelled
+     * bookings override this to include trashed rows within their own scope.
+     */
+    protected function resolveCancelledBookingForRestore(int $bookingId): Booking
+    {
+        return $this->resolveBookingForAction($bookingId);
+    }
+
+    protected function restoreBooking(int $bookingId): void
+    {
+        $this->resetFlashMessages();
+
+        try {
+            $cancelledBooking = $this->resolveCancelledBookingForRestore($bookingId);
+        } catch (ModelNotFoundException) {
+            $this->flashErrorMessage = 'Cette réservation est introuvable.';
+
+            return;
+        }
+
+        $requiredPermission = $cancelledBooking->hasTicket()
+            ? PermissionName::CancelPaidBooking
+            : PermissionName::CancelUnpaidBooking;
+
+        if (! $this->ensurePermittedOrFlash($requiredPermission)) {
+            return;
+        }
+
+        $customerFullName = normalize_passenger_display_name($cancelledBooking->customer->full_name);
+
+        try {
+            app(BookingManager::class)->restoreCancelledBooking($cancelledBooking);
+            $this->flashStatusMessage = 'Réservation de '.$customerFullName.' remise.';
         } catch (\Throwable $exception) {
             $this->flashErrorMessage = $exception->getMessage();
         }

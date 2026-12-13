@@ -17,10 +17,12 @@ use Livewire\Component;
  *
  * A collapsed magnifying-glass button in the back-office header that expands into
  * an input. The eventual goal is to look up a customer, a payment or a booking;
- * this first pass searches a customer by phone number. When the typed value is a
- * valid Senegalese mobile number the lookup fires automatically. A hit opens a
- * result dialog with the customer's bookings split into current / past; a miss
- * shows a red "Aucun résultat" toast and no dialog.
+ * it searches a customer by phone number or a booking group by its group id (a
+ * 12-digit number). When the typed value is a valid Senegalese mobile number or looks
+ * like a group id the lookup fires automatically. A phone hit opens a result dialog
+ * with the customer's bookings split into current / past; a group hit lists every
+ * booking of the group (cancelled ones included); a miss shows a red "Aucun résultat"
+ * toast and no dialog.
  *
  * The booking list uses the same filter as the legacy
  * CustomerController@findByPhoneNumber (every booking of the customer whose
@@ -41,6 +43,11 @@ class GlobalSearch extends Component
     public bool $showResultDialog = false;
 
     public ?int $foundCustomerId = null;
+
+    /**
+     * Set instead of $foundCustomerId when the search matched a booking group.
+     */
+    public ?string $foundGroupId = null;
 
     /**
      * Active tab in the result dialog: 'reservations' | 'past' | 'payments'.
@@ -64,9 +71,19 @@ class GlobalSearch extends Component
     {
         $this->searchValidationMessage = null;
 
-        if (preg_match('/^(77|78|76|70|75|71)[0-9]{7}$/', trim($this->searchQuery))) {
+        $typedQuery = trim($this->searchQuery);
+
+        if (preg_match('/^(77|78|76|70|75|71)[0-9]{7}$/', $typedQuery) || $this->looksLikeBookingGroupId($typedQuery)) {
             $this->search();
         }
+    }
+
+    /**
+     * Group ids are long digit strings (BookingManager::generateBookingGroupId), unlike 9-digit phone numbers.
+     */
+    private function looksLikeBookingGroupId(string $query): bool
+    {
+        return preg_match('/^[0-9]{10,20}$/', $query) === 1;
     }
 
     /**
@@ -75,6 +92,12 @@ class GlobalSearch extends Component
     public function search(): void
     {
         $phoneNumber = trim($this->searchQuery);
+
+        if ($this->looksLikeBookingGroupId($phoneNumber)) {
+            $this->searchBookingGroup($phoneNumber);
+
+            return;
+        }
 
         $validator = validator(
             ['phoneNumber' => $phoneNumber],
@@ -97,8 +120,30 @@ class GlobalSearch extends Component
             return;
         }
 
+        $this->foundGroupId = null;
         $this->foundCustomerId = $customer->id;
         $this->activeResultTab = 'reservations';
+        $this->resetFlashMessages();
+        $this->showResultDialog = true;
+    }
+
+    /**
+     * Look a booking group up by its group id, cancelled bookings included.
+     */
+    private function searchBookingGroup(string $groupId): void
+    {
+        $groupExists = Booking::query()->withTrashed()->where('group_id', $groupId)->exists();
+
+        if (! $groupExists) {
+            $this->foundGroupId = null;
+            $this->showResultDialog = false;
+            $this->dispatch('global-search-no-result', message: 'Aucun groupe de réservations pour le '.$groupId);
+
+            return;
+        }
+
+        $this->foundCustomerId = null;
+        $this->foundGroupId = $groupId;
         $this->resetFlashMessages();
         $this->showResultDialog = true;
     }
@@ -107,6 +152,7 @@ class GlobalSearch extends Component
     {
         $this->showResultDialog = false;
         $this->foundCustomerId = null;
+        $this->foundGroupId = null;
         $this->resetFlashMessages();
     }
 
@@ -139,6 +185,43 @@ class GlobalSearch extends Component
     }
 
     /**
+     * @return array{groupId: string, totalBookings: int, activeBookings: int}|null
+     */
+    #[Computed]
+    public function groupHeader(): ?array
+    {
+        if ($this->foundGroupId === null) {
+            return null;
+        }
+
+        return [
+            'groupId' => $this->foundGroupId,
+            'totalBookings' => $this->foundBookingsQuery()->count(),
+            'activeBookings' => $this->foundBookingsQuery()->whereNull('bookings.deleted_at')->count(),
+        ];
+    }
+
+    /**
+     * Every booking of the found group, cancelled ones included, oldest first.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    #[Computed]
+    public function groupBookingRows(): array
+    {
+        if ($this->foundGroupId === null) {
+            return [];
+        }
+
+        return $this->foundBookingsQuery()
+            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer'])
+            ->orderBy('bookings.id')
+            ->get()
+            ->map(fn (Booking $booking): array => $this->mapBookingRow($booking))
+            ->all();
+    }
+
+    /**
      * Current bookings of the found customer: an upcoming départ, not cancelled.
      *
      * @return array<int, array<string, mixed>>
@@ -168,9 +251,23 @@ class GlobalSearch extends Component
      */
     private function customerBookingsQuery(): Builder
     {
-        return Booking::query()
-            ->withTrashed()
-            ->where('customer_id', $this->foundCustomerId)
+        return $this->foundBookingsQuery();
+    }
+
+    /**
+     * Bookings of whatever the search found: the group when a group matched, else the customer.
+     */
+    private function foundBookingsQuery(): Builder
+    {
+        $foundBookings = Booking::query()->withTrashed();
+
+        if ($this->foundGroupId !== null) {
+            $foundBookings->where('group_id', $this->foundGroupId);
+        } else {
+            $foundBookings->where('customer_id', $this->foundCustomerId);
+        }
+
+        return $foundBookings
             ->whereDoesntHave('depart', function ($query): void {
                 $query->withoutGlobalScope('notCanceled')->where('canceled', true);
             });
@@ -244,7 +341,16 @@ class GlobalSearch extends Component
 
     protected function resolveBookingForAction(int $bookingId): Booking
     {
+        if ($this->foundGroupId !== null) {
+            return Booking::query()->where('group_id', $this->foundGroupId)->findOrFail($bookingId);
+        }
+
         return Customer::findOrFail($this->foundCustomerId)->bookings()->findOrFail($bookingId);
+    }
+
+    protected function resolveCancelledBookingForRestore(int $bookingId): Booking
+    {
+        return $this->foundBookingsQuery()->onlyTrashed()->findOrFail($bookingId);
     }
 
     protected function refreshBookingRows(): void
@@ -252,6 +358,8 @@ class GlobalSearch extends Component
         unset(
             $this->foundCustomer,
             $this->customerHeader,
+            $this->groupHeader,
+            $this->groupBookingRows,
             $this->currentBookingRows,
             $this->pastBookingRows,
         );
