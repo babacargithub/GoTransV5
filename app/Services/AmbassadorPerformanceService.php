@@ -6,6 +6,7 @@ use App\Data\Ambassador\AmbassadorBalanceDTO;
 use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorEarningType;
 use App\Enums\AmbassadorPayoutStatus;
+use App\Enums\AmbassadorStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
 use App\Models\AmbassadorPayout;
@@ -13,6 +14,7 @@ use App\Models\Trajet;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Read-only queries about an ambassador's earnings and performance. It never writes anything.
@@ -90,6 +92,39 @@ class AmbassadorPerformanceService
                     ->orWhere('ambassador_id', '!=', $ambassador->id))
                 ->where('phone_number', 'not like', '%'.$ambassadorPhoneSuffix))
             ->count();
+    }
+
+    /**
+     * Every active or suspended ambassador with the figures of the back-office statistics page, best first
+     * (most new customers, then most existing-customer bookings): new_customers_count, existing_customer_bookings_count,
+     * pending_commissions_amount (earned but not yet paid: pending and approved lines) and paid_commissions_amount.
+     * Cancelled earnings are never counted. Ambassadors not rewarded by commission simply have no commissions.
+     *
+     * @return Collection<int, Ambassador>
+     */
+    public function getAmbassadorStatistics(): Collection
+    {
+        return Ambassador::query()
+            ->whereIn('status', AmbassadorStatus::payableStatuses())
+            ->withCount([
+                'customersWithActiveBooking as new_customers_count',
+                'bookings as existing_customer_bookings_count' => fn (Builder $bookings) => $bookings->whereHas(
+                    'customer',
+                    fn (Builder $customers) => $customers
+                        ->where(fn (Builder $notAcquiredByAmbassador) => $notAcquiredByAmbassador
+                            ->whereNull('customers.ambassador_id')
+                            ->orWhereColumn('customers.ambassador_id', '!=', 'ambassadors.id'))
+                        ->whereRaw("customers.phone_number not like concat('%', right(ambassadors.phone_number, 9))"),
+                ),
+            ])
+            ->withSum(['earnings as pending_commissions_amount' => fn (Builder $earnings) => $earnings
+                ->whereIn('status', [AmbassadorEarningStatus::Pending, AmbassadorEarningStatus::Approved])], 'amount')
+            ->withSum(['earnings as paid_commissions_amount' => fn (Builder $earnings) => $earnings
+                ->where('status', AmbassadorEarningStatus::Paid)], 'amount')
+            ->orderByDesc('new_customers_count')
+            ->orderByDesc('existing_customer_bookings_count')
+            ->orderBy('first_name')
+            ->get();
     }
 
     public function countSponsoredAmbassadors(Ambassador $ambassador): int

@@ -80,12 +80,13 @@
                     <flux:navbar.item
                         icon="megaphone"
                         icon:trailing="chevron-down"
-                        :current="request()->routeIs('back-office.ambassadors.*', 'back-office.ambassador-payouts.*', 'back-office.ambassador-reward-rules.*', 'back-office.ambassador-documents.*')"
+                        :current="request()->routeIs('back-office.ambassadors.*', 'back-office.ambassador-statistics.*', 'back-office.ambassador-payouts.*', 'back-office.ambassador-reward-rules.*', 'back-office.ambassador-documents.*')"
                     >
                         Ambassadeurs
                     </flux:navbar.item>
                     <flux:navmenu>
                         <flux:navmenu.item icon="list-bullet" :href="route('back-office.ambassadors.index')" :current="request()->routeIs('back-office.ambassadors.*')">Listes</flux:navmenu.item>
+                        <flux:navmenu.item icon="chart-bar" :href="route('back-office.ambassador-statistics.index')" :current="request()->routeIs('back-office.ambassador-statistics.*')">Statistiques</flux:navmenu.item>
                         <flux:navmenu.item icon="banknotes" :href="route('back-office.ambassador-payouts.index')" :current="request()->routeIs('back-office.ambassador-payouts.*')">Commissions</flux:navmenu.item>
                         <flux:navmenu.item icon="adjustments-horizontal" :href="route('back-office.ambassador-reward-rules.index')" :current="request()->routeIs('back-office.ambassador-reward-rules.*')">Règles de récompense</flux:navmenu.item>
                         <flux:navmenu.item icon="document-text" :href="route('back-office.ambassador-documents.index')" :current="request()->routeIs('back-office.ambassador-documents.*')">Documents</flux:navmenu.item>
@@ -164,6 +165,7 @@
                 @if (\App\Enums\PermissionName::ViewAmbassadors->allowedForCurrentUser())
                     <flux:menu.group heading="Ambassadeurs">
                         <flux:menu.item icon="list-bullet" :href="route('back-office.ambassadors.index')">Liste des ambassadeurs</flux:menu.item>
+                        <flux:menu.item icon="chart-bar" :href="route('back-office.ambassador-statistics.index')">Statistiques des ambassadeurs</flux:menu.item>
                         <flux:menu.item icon="banknotes" :href="route('back-office.ambassador-payouts.index')">Commissions ambassadeurs</flux:menu.item>
                         <flux:menu.item icon="adjustments-horizontal" :href="route('back-office.ambassador-reward-rules.index')">Règles de récompense</flux:menu.item>
                         <flux:menu.item icon="document-text" :href="route('back-office.ambassador-documents.index')">Documents</flux:menu.item>
