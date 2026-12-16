@@ -6,7 +6,6 @@ use App\Http\Controllers\OrangeMoneyController;
 use App\Http\Controllers\OrangeSmsController;
 use App\Http\Controllers\TrajetController;
 use App\Http\Controllers\WavePaiementController;
-use App\Models\MobileAppLog;
 use Illuminate\Support\Facades\Route;
 
 Route::group(['prefix' => 'public/api/mobile'], function () {
@@ -28,7 +27,6 @@ Route::group(['prefix' => 'public/api/mobile'], function () {
     Route::post('bookings/multiple_booking/depart/{depart}/calculate_price', [MobileAppController::class, 'calculatePrice']);
     Route::get('bookings/{booking}', [MobileAppController::class, 'showBooking']);
     Route::post('bookings/multiple_booking/calculate_price_for_groupe', [MobileAppController::class, 'calculatePriceForGroupe']);
-    Route::delete('bookings/{booking}', [MobileAppController::class, 'cancelBooking']);
     Route::post('bookings/gp_booking/depart/{depart}', [MobileAppController::class, 'handleBookingForGpMultiPassenger']);
     Route::post('bookings/calculate-price', [MobileAppController::class, 'calculatePriceForGpBooking']);
     Route::post('bookings/single_booking/depart/{depart}', [MobileAppController::class, 'saveBooking']);
@@ -41,6 +39,5 @@ Route::group(['prefix' => 'public/api/mobile'], function () {
 
         return response()->json(['message' => 'Log saved']);
     });
-
 
 });

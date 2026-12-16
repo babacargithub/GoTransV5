@@ -4,6 +4,7 @@ namespace Tests\Feature\BackOffice;
 
 use App\Enums\BookingTransferType;
 use App\Enums\OrangeMoneyRefundStatus;
+use App\Http\Controllers\BookingController;
 use App\Livewire\BackOffice\ActivityLog;
 use App\Models\Booking;
 use App\Models\BookingTransfer;
@@ -171,5 +172,24 @@ class ActivityLogPageTest extends TestCase
             ->test(ActivityLog::class)
             ->call('showTab', 'nonsense')
             ->assertSet('activeTab', 'cancellations');
+    }
+
+    public function test_a_cancellation_records_who_cancelled_it(): void
+    {
+        $staffCancelledBooking = $this->createBookingFor($this->createCustomer('Awa', '771110001'));
+        $systemCancelledBooking = $this->createBookingFor($this->createCustomer('Binta', '782220002'));
+        $staffMember = $this->createUserWithFullAccess();
+
+        $this->actingAs($staffMember);
+        app(BookingController::class)->cancelBooking($staffCancelledBooking);
+        auth()->logout();
+        app(BookingController::class)->cancelBooking($systemCancelledBooking);
+
+        $this->assertSame($staffMember->username, Booking::onlyTrashed()->findOrFail($staffCancelledBooking->id)->deleted_by);
+        $this->assertSame(Booking::CANCELLED_BY_SYSTEM, Booking::onlyTrashed()->findOrFail($systemCancelledBooking->id)->deleted_by);
+
+        Livewire::actingAs($staffMember)
+            ->test(ActivityLog::class)
+            ->assertSee($staffMember->username);
     }
 }

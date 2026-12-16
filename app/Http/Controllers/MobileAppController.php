@@ -23,10 +23,8 @@ use App\Models\Trajet;
 use App\Models\Vehicule;
 use App\Rules\PhoneNumber;
 use App\Services\BookingService;
-use App\Services\NotificationService;
 use App\Services\TrajetService;
 use App\Services\WaitingCustomerService;
-use DB;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
@@ -434,27 +432,6 @@ class MobileAppController extends Controller
             'phone_number' => $phoneNumber,
             'fullName' => $customer?->full_name,
         ]);
-    }
-
-    public function cancelBooking(Booking $booking)
-    {
-        if ($booking->hasTicket()) {
-            return response()->json(['message' => "Impossible d'annuler une réservation déjà payée"], 422);
-        }
-        $wasPartOfRoundTrip = $booking->round_trip_id !== null;
-        DB::transaction(function () use ($booking) {
-            $seat = $booking->seat;
-            $seat?->free();
-            $seat?->save();
-            $booking->seat_id = null;
-            $booking->save();
-            $this->bookingService->detachRoundTripTwin($booking);
-            $booking->delete();
-        });
-        app(NotificationService::class)->notifyCustomerOfBookingCancellation($booking, otherLegStillActive: $wasPartOfRoundTrip);
-
-        return response()->noContent();
-
     }
 
     public function calculatePriceForGroupe(Request $request)

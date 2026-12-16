@@ -21,6 +21,9 @@ class Booking extends Model
     //
     use SoftDeletes;
 
+    /** Recorded in deleted_by when a cancellation has no logged-in staff member (only staff cancel; this is the website replacing an unpaid booking). */
+    public const CANCELLED_BY_SYSTEM = 'système';
+
     const TRIP_LEG_OUTBOUND = 'outbound';
 
     const TRIP_LEG_RETURN = 'return';

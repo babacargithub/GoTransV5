@@ -498,6 +498,7 @@ class BookingController extends Controller
             $seat?->freeSeat();
             $seat?->save();
             $booking->freeSeat();
+            $booking->deleted_by = auth()->user()?->username ?? Booking::CANCELLED_BY_SYSTEM;
             $booking->save();
             $booking->delete();
 
