@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorEarningType;
+use App\Enums\AmbassadorRewardType;
 use App\Enums\AmbassadorStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
@@ -168,6 +169,38 @@ class AmbassadorEarningServiceTest extends TestCase
         $earning = $this->lifecycleService()->recordAcquisitionEarning($booking);
 
         $this->assertStringStartsWith("Nouveau client : {$customer->full_name} pour depart : ", $earning->label);
+    }
+
+    public function test_no_earning_is_recorded_for_an_ambassador_who_is_not_rewarded_by_commission(): void
+    {
+        $this->travelTo(self::NOW);
+        $this->setGeneralAcquisitionAmount(600);
+        AmbassadorRewardRule::factory()->create(['earning_type' => AmbassadorEarningType::ExistingCustomerBooking, 'amount' => 300]);
+
+        foreach ([AmbassadorRewardType::Tier, AmbassadorRewardType::Bonus, AmbassadorRewardType::Salary] as $nonCommissionRewardType) {
+            $ambassador = Ambassador::factory()->rewardedBy($nonCommissionRewardType)->create();
+
+            $newCustomerBooking = $this->createBookingFor($this->createCustomer($ambassador));
+            $existingCustomerBooking = $this->createBookingFor($this->createCustomer());
+            $existingCustomerBooking->update(['ambassador_id' => $ambassador->id]);
+
+            $this->assertNull($this->lifecycleService()->recordAcquisitionEarning($newCustomerBooking));
+            $this->assertNull($this->lifecycleService()->recordExistingCustomerBookingEarning($existingCustomerBooking->fresh()));
+            $this->assertSame(0, AmbassadorEarning::where('ambassador_id', $ambassador->id)->count());
+        }
+    }
+
+    public function test_existing_customer_bookings_are_counted_without_earnings(): void
+    {
+        $ambassador = Ambassador::factory()->rewardedBy(AmbassadorRewardType::Salary)->create();
+        $acquiredCustomer = $this->createCustomer($ambassador);
+        $otherCustomer = $this->createCustomer();
+
+        $this->createBookingFor($acquiredCustomer)->update(['ambassador_id' => $ambassador->id]);
+        $this->createBookingFor($otherCustomer)->update(['ambassador_id' => $ambassador->id]);
+        $this->createBookingFor($otherCustomer)->update(['ambassador_id' => $ambassador->id]);
+
+        $this->assertSame(2, app(AmbassadorPerformanceService::class)->countExistingCustomerBookings($ambassador));
     }
 
     public function test_a_booking_without_depart_creates_no_earning(): void

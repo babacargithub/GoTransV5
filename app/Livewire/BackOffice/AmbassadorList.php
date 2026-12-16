@@ -3,6 +3,7 @@
 namespace App\Livewire\BackOffice;
 
 use App\Enums\AmbassadorEarningType;
+use App\Enums\AmbassadorRewardType;
 use App\Enums\AmbassadorStatus;
 use App\Enums\PermissionName;
 use App\Models\Ambassador;
@@ -57,6 +58,8 @@ class AmbassadorList extends Component
     public ?string $ambassadorWavePhoneNumber = null;
 
     public string $ambassadorCode = '';
+
+    public string $ambassadorRewardType = 'commission';
 
     public ?string $contractStartsAt = null;
 
@@ -124,6 +127,17 @@ class AmbassadorList extends Component
     }
 
     /**
+     * @return array<string, string> reward type value => French label
+     */
+    #[Computed]
+    public function rewardTypeOptions(): array
+    {
+        return collect(AmbassadorRewardType::cases())
+            ->mapWithKeys(fn (AmbassadorRewardType $rewardType): array => [$rewardType->value => $rewardType->label()])
+            ->all();
+    }
+
+    /**
      * @return array<string, string> status value => French label
      */
     #[Computed]
@@ -181,6 +195,7 @@ class AmbassadorList extends Component
         $this->ambassadorPhoneNumber = $ambassador->phone_number;
         $this->ambassadorWavePhoneNumber = $ambassador->wave_phone_number;
         $this->ambassadorCode = $ambassador->code;
+        $this->ambassadorRewardType = $ambassador->reward_type->value;
         $this->contractStartsAt = $ambassador->contract_starts_at?->toDateString();
         $this->contractEndsAt = $ambassador->contract_ends_at?->toDateString();
         $this->showAmbassadorModal = true;
@@ -221,6 +236,7 @@ class AmbassadorList extends Component
             'ambassadorLastName' => ['required', 'string', 'max:100'],
             'ambassadorPhoneNumber' => ['required', 'digits:9', Rule::unique('ambassadors', 'phone_number')->ignore($this->editingAmbassadorId)],
             'ambassadorWavePhoneNumber' => ['nullable', 'digits:9'],
+            'ambassadorRewardType' => ['required', Rule::enum(AmbassadorRewardType::class)],
             'ambassadorCode' => ['nullable', 'string', 'alpha_num', 'min:3', 'max:20', Rule::unique('ambassadors', 'code')->ignore($this->editingAmbassadorId)],
             'contractStartsAt' => ['nullable', 'date'],
             'contractEndsAt' => ['required', 'date', 'after_or_equal:contractStartsAt'],
@@ -232,6 +248,7 @@ class AmbassadorList extends Component
             'phone_number' => $validated['ambassadorPhoneNumber'],
             'wave_phone_number' => $validated['ambassadorWavePhoneNumber'],
             'code' => $validated['ambassadorCode'],
+            'reward_type' => $validated['ambassadorRewardType'],
             'contract_starts_at' => $validated['contractStartsAt'],
             'contract_ends_at' => $validated['contractEndsAt'],
         ];
@@ -639,6 +656,7 @@ class AmbassadorList extends Component
             'ambassadorPhoneNumber',
             'ambassadorWavePhoneNumber',
             'ambassadorCode',
+            'ambassadorRewardType',
             'contractStartsAt',
             'contractEndsAt',
             'createUserAccount',
@@ -659,6 +677,7 @@ class AmbassadorList extends Component
             'ambassadorPhoneNumber' => 'téléphone',
             'ambassadorWavePhoneNumber' => 'numéro Wave',
             'ambassadorCode' => 'code',
+            'ambassadorRewardType' => 'type de rémunération',
             'contractStartsAt' => 'début du contrat',
             'contractEndsAt' => 'fin du contrat',
             'accountUsername' => 'identifiant',

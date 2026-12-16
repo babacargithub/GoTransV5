@@ -69,7 +69,12 @@
                                     <div class="text-xs text-zinc-500">Wave : {{ $ambassador->wave_phone_number }}</div>
                                 @endif
                             </flux:table.cell>
-                            <flux:table.cell><span class="font-mono">{{ $ambassador->code }}</span></flux:table.cell>
+                            <flux:table.cell>
+                                <span class="font-mono">{{ $ambassador->code }}</span>
+                                @unless ($ambassador->isRewardedByCommission())
+                                    <div><flux:badge size="sm" color="purple">{{ $ambassador->reward_type->label() }}</flux:badge></div>
+                                @endunless
+                            </flux:table.cell>
                             <flux:table.cell>{{ $ambassador->sponsor?->full_name ?? '—' }}</flux:table.cell>
                             <flux:table.cell>
                                 @if ($ambassador->contract_ends_at)
@@ -193,6 +198,17 @@
                 <flux:input wire:model="ambassadorCode" class="font-mono uppercase" placeholder="Généré automatiquement si vide" />
                 <flux:description>Le code que les clients saisissent pour être rattachés à cet ambassadeur.</flux:description>
                 <flux:error name="ambassadorCode" />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Type de rémunération</flux:label>
+                <flux:select wire:model="ambassadorRewardType">
+                    @foreach ($this->rewardTypeOptions as $rewardTypeValue => $rewardTypeLabel)
+                        <flux:select.option value="{{ $rewardTypeValue }}">{{ $rewardTypeLabel }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:description>Seule la commission génère un gain pour chaque client ou réservation. Pour les autres types, les réservations ne servent qu'à mesurer la performance.</flux:description>
+                <flux:error name="ambassadorRewardType" />
             </flux:field>
 
             <div class="grid gap-6 sm:grid-cols-2">

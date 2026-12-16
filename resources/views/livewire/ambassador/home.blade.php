@@ -4,6 +4,7 @@
         <flux:text class="mt-1">Bienvenue dans votre espace ambassadeur.</flux:text>
     </div>
 
+    @if ($this->ambassador->isRewardedByCommission())
     <div class="rounded-xl bg-brand-navy p-5 text-center sm:p-6 text-white">
         <div class="text-sm text-white/80">Solde total de vos gains</div>
         <div class="mt-2 text-4xl font-bold sm:text-5xl">{{ number_format($this->accountBalance->totalBalance, 0, ',', ' ') }} <span class="text-2xl font-medium">FCFA</span></div>
@@ -46,11 +47,26 @@
             </div>
         </div>
     </flux:modal>
+    @else
+        <div class="rounded-xl bg-brand-navy p-5 text-white sm:p-6">
+            <div class="text-center text-sm text-white/80">Votre performance</div>
+            <div class="mt-4 grid grid-cols-2 divide-x divide-white/20 text-center">
+                <div class="px-2">
+                    <div class="text-4xl font-bold">{{ $this->acquiredCustomersCount }}</div>
+                    <div class="mt-1 text-xs text-white/70 sm:text-sm">Nouveaux clients</div>
+                </div>
+                <div class="px-2">
+                    <div class="text-4xl font-bold">{{ $this->existingCustomerBookingsCount }}</div>
+                    <div class="mt-1 text-xs text-white/70 sm:text-sm">Réservations de clients existants</div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <div class="rounded-xl border border-brand-sky/30 p-6 text-center">
         <flux:text>Votre code ambassadeur</flux:text>
         <div class="mt-2 break-all font-mono text-4xl font-bold tracking-widest sm:text-5xl">{{ $this->ambassador->code }}</div>
-        <flux:text class="mt-3 text-sm">Partagez ce code : vous êtes rémunéré pour chaque nouveau client que vous amenez.</flux:text>
+        <flux:text class="mt-3 text-sm">{{ $this->ambassador->isRewardedByCommission() ? 'Partagez ce code : vous êtes rémunéré pour chaque nouveau client que vous amenez.' : 'Partagez ce code : chaque client que vous amenez compte dans votre performance.' }}</flux:text>
 
         <div
             x-data="{
@@ -223,10 +239,12 @@
             </div>
         </div>
 
-        <div class="col-span-2 rounded-xl border border-brand-sky/30 p-4">
-            <flux:text class="text-sm">Clients amenés</flux:text>
-            <div class="mt-1 text-2xl font-semibold">{{ $this->acquiredCustomersCount }}</div>
-        </div>
+        @if ($this->ambassador->isRewardedByCommission())
+            <div class="col-span-2 rounded-xl border border-brand-sky/30 p-4">
+                <flux:text class="text-sm">Clients amenés</flux:text>
+                <div class="mt-1 text-2xl font-semibold">{{ $this->acquiredCustomersCount }}</div>
+            </div>
+        @endif
     </div>
 
     <div class="space-y-3">
@@ -237,10 +255,12 @@
             <div wire:key="referred-booking-{{ $booking->id }}" class="rounded-xl border border-brand-sky/30 p-4">
                 <div class="flex items-start justify-between gap-3">
                     <div class="font-semibold">{{ $booking->customer->full_name }}</div>
-                    @if ($commission)
-                        <flux:badge :color="$commission->status->badgeColor()">{{ $commission->status->label() }}</flux:badge>
-                    @else
-                        <flux:badge color="zinc">Aucune commission</flux:badge>
+                    @if ($this->ambassador->isRewardedByCommission())
+                        @if ($commission)
+                            <flux:badge :color="$commission->status->badgeColor()">{{ $commission->status->label() }}</flux:badge>
+                        @else
+                            <flux:badge color="zinc">Aucune commission</flux:badge>
+                        @endif
                     @endif
                 </div>
                 <div class="mt-1 text-sm text-zinc-600">{{ $booking->depart->identifier(with_trajet_prefix: true) }}</div>
@@ -257,10 +277,12 @@
                         <div class="text-zinc-500">Heure de départ</div>
                         <div class="font-medium">{{ $booking->formatted_schedule ?? '—' }}</div>
                     </div>
-                    <div>
-                        <div class="text-zinc-500">Commission</div>
-                        <div class="font-medium">{{ $commission ? number_format($commission->amount, 0, ',', ' ').' FCFA' : '—' }}</div>
-                    </div>
+                    @if ($this->ambassador->isRewardedByCommission())
+                        <div>
+                            <div class="text-zinc-500">Commission</div>
+                            <div class="font-medium">{{ $commission ? number_format($commission->amount, 0, ',', ' ').' FCFA' : '—' }}</div>
+                        </div>
+                    @endif
                 </div>
             </div>
         @empty

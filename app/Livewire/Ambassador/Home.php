@@ -57,6 +57,12 @@ class Home extends Component
         return app(AmbassadorPerformanceService::class)->countAcquiredCustomers($this->ambassador);
     }
 
+    #[Computed]
+    public function existingCustomerBookingsCount(): int
+    {
+        return app(AmbassadorPerformanceService::class)->countExistingCustomerBookings($this->ambassador);
+    }
+
     /**
      * The bookings made with the ambassador's code, paginated.
      */

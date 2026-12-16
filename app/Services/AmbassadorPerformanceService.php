@@ -74,6 +74,24 @@ class AmbassadorPerformanceService
         return $ambassador->customersWithActiveBooking()->count();
     }
 
+    /**
+     * Bookings made with the ambassador's code by customers they did not acquire themselves (and who are not
+     * the ambassador): the bookings a commission-rewarded ambassador earns an existing-customer commission on.
+     * Cancelled bookings are not counted.
+     */
+    public function countExistingCustomerBookings(Ambassador $ambassador): int
+    {
+        $ambassadorPhoneSuffix = substr((string) $ambassador->phone_number, -9);
+
+        return $ambassador->bookings()
+            ->whereHas('customer', fn (Builder $customers) => $customers
+                ->where(fn (Builder $notAcquiredByAmbassador) => $notAcquiredByAmbassador
+                    ->whereNull('ambassador_id')
+                    ->orWhere('ambassador_id', '!=', $ambassador->id))
+                ->where('phone_number', 'not like', '%'.$ambassadorPhoneSuffix))
+            ->count();
+    }
+
     public function countSponsoredAmbassadors(Ambassador $ambassador): int
     {
         return $ambassador->sponsoredAmbassadors()->count();

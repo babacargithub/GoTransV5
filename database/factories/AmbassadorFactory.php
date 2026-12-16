@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\AmbassadorProgramDocumentType;
+use App\Enums\AmbassadorRewardType;
 use App\Enums\AmbassadorStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorContractSignature;
@@ -93,6 +94,11 @@ class AmbassadorFactory extends Factory
             'contract_starts_at' => today()->subYear(),
             'contract_ends_at' => today()->subDay(),
         ]);
+    }
+
+    public function rewardedBy(AmbassadorRewardType $rewardType): static
+    {
+        return $this->state(fn (): array => ['reward_type' => $rewardType]);
     }
 
     public function sponsoredBy(Ambassador $sponsor): static

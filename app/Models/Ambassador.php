@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AmbassadorAbilityName;
+use App\Enums\AmbassadorRewardType;
 use App\Enums\AmbassadorStatus;
 use Database\Factories\AmbassadorFactory;
 use DateTimeInterface;
@@ -23,6 +24,13 @@ class Ambassador extends Model
     /** Role carried by the user account an ambassador logs in with. */
     public const ACCOUNT_ROLE_NAME = 'ROLE_AMBASSADOR';
 
+    /**
+     * @var array<string, string>
+     */
+    protected $attributes = [
+        'reward_type' => 'commission',
+    ];
+
     protected $fillable = [
         'sponsor_ambassador_id',
         'user_account_id',
@@ -33,6 +41,7 @@ class Ambassador extends Model
         'code',
         'invitation_token',
         'status',
+        'reward_type',
         'contract_starts_at',
         'contract_ends_at',
         'approved_by_user_id',
@@ -46,6 +55,7 @@ class Ambassador extends Model
     {
         return [
             'status' => AmbassadorStatus::class,
+            'reward_type' => AmbassadorRewardType::class,
             'contract_starts_at' => 'date',
             'contract_ends_at' => 'date',
             'approved_at' => 'datetime',
@@ -83,6 +93,15 @@ class Ambassador extends Model
     public function getPayoutPhoneNumberAttribute(): int
     {
         return (int) ($this->wave_phone_number ?? $this->phone_number);
+    }
+
+    /**
+     * Whether this ambassador earns a commission for each customer or booking they bring. The others only
+     * have their bookings counted as an indication of their performance.
+     */
+    public function isRewardedByCommission(): bool
+    {
+        return $this->reward_type->earnsCommissionPerBooking();
     }
 
     public function abilities(): BelongsToMany

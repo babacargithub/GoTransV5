@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AmbassadorAbilityName;
+use App\Enums\AmbassadorRewardType;
 use App\Enums\PermissionName;
 use App\Livewire\Ambassador\SponsoredAmbassadors;
 use App\Livewire\BackOffice\AmbassadorList;
@@ -82,6 +83,45 @@ class AmbassadorAbilityTest extends TestCase
             ->call('saveAbilities');
 
         $this->assertTrue($ambassador->hasAbility(AmbassadorAbilityName::Sponsor));
+    }
+
+    public function test_the_reward_type_is_chosen_when_creating_and_editing_an_ambassador(): void
+    {
+        $manager = $this->createUserWithPermissions([
+            PermissionName::ViewAmbassadors->value,
+            PermissionName::CreateAmbassador->value,
+            PermissionName::EditAmbassador->value,
+        ]);
+
+        Livewire::actingAs($manager)
+            ->test(AmbassadorList::class)
+            ->call('openCreateAmbassador')
+            ->set('ambassadorFirstName', 'Awa')
+            ->set('ambassadorLastName', 'Diop')
+            ->set('ambassadorPhoneNumber', '775551234')
+            ->set('ambassadorRewardType', 'salary')
+            ->call('saveAmbassador')
+            ->assertHasNoErrors();
+
+        $createdAmbassador = Ambassador::query()->where('phone_number', '775551234')->firstOrFail();
+        $this->assertSame(AmbassadorRewardType::Salary, $createdAmbassador->reward_type);
+
+        Livewire::actingAs($manager)
+            ->test(AmbassadorList::class)
+            ->call('openEditAmbassador', $createdAmbassador->id)
+            ->assertSet('ambassadorRewardType', 'salary')
+            ->set('ambassadorRewardType', 'bonus')
+            ->call('saveAmbassador')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AmbassadorRewardType::Bonus, $createdAmbassador->fresh()->reward_type);
+
+        Livewire::actingAs($manager)
+            ->test(AmbassadorList::class)
+            ->call('openEditAmbassador', $createdAmbassador->id)
+            ->set('ambassadorRewardType', 'nonsense')
+            ->call('saveAmbassador')
+            ->assertHasErrors('ambassadorRewardType');
     }
 
     public function test_a_user_who_cannot_edit_ambassadors_cannot_open_the_abilities_dialog(): void

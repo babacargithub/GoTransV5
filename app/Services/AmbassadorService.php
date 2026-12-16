@@ -52,7 +52,7 @@ class AmbassadorService
      * user vouches for them; a code is generated when none is given. When login credentials are
      * given, a user account with the ambassador role is created and linked in the same transaction.
      *
-     * @param  array{first_name: string, last_name: string, phone_number: string, wave_phone_number?: ?string, code?: ?string, sponsor_ambassador_id?: ?int, contract_starts_at?: mixed, contract_ends_at: mixed}  $attributes
+     * @param  array{first_name: string, last_name: string, phone_number: string, wave_phone_number?: ?string, code?: ?string, reward_type?: string, sponsor_ambassador_id?: ?int, contract_starts_at?: mixed, contract_ends_at: mixed}  $attributes
      * @param  array{username: string, password: string}|null  $accountCredentials
      */
     public function createActiveAmbassador(array $attributes, User $creator, ?array $accountCredentials = null): Ambassador
@@ -213,7 +213,7 @@ class AmbassadorService
      * Update an ambassador's identity, payout number, code and contract dates. Status changes go
      * through the dedicated lifecycle methods; the sponsor can never be changed afterwards.
      *
-     * @param  array{first_name?: string, last_name?: string, phone_number?: string, wave_phone_number?: ?string, code?: string, contract_starts_at?: mixed, contract_ends_at?: mixed}  $attributes
+     * @param  array{first_name?: string, last_name?: string, phone_number?: string, wave_phone_number?: ?string, code?: string, reward_type?: string, contract_starts_at?: mixed, contract_ends_at?: mixed}  $attributes
      */
     public function updateAmbassador(Ambassador $ambassador, array $attributes): Ambassador
     {
@@ -223,6 +223,7 @@ class AmbassadorService
             'phone_number',
             'wave_phone_number',
             'code',
+            'reward_type',
             'contract_starts_at',
             'contract_ends_at',
         ])));

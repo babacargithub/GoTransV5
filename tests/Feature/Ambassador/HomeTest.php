@@ -3,6 +3,7 @@
 namespace Tests\Feature\Ambassador;
 
 use App\Enums\AmbassadorEarningStatus;
+use App\Enums\AmbassadorRewardType;
 use App\Livewire\Ambassador\Home;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
@@ -43,6 +44,31 @@ class HomeTest extends TestCase
             'amount' => $amount,
             'paid_at' => $status === AmbassadorEarningStatus::Paid ? now() : null,
         ]);
+    }
+
+    public function test_an_ambassador_not_rewarded_by_commission_sees_counts_instead_of_balances(): void
+    {
+        ['user' => $user] = $this->createLoggedInCapableAmbassador(['reward_type' => AmbassadorRewardType::Salary]);
+
+        $this->actingAs($user)
+            ->get($this->ambassadorUrl())
+            ->assertOk()
+            ->assertSee('Nouveaux clients')
+            ->assertSee('Réservations de clients existants')
+            ->assertDontSee('Solde total de vos gains')
+            ->assertDontSee('Retirer mes gains')
+            ->assertDontSee('Mes gains');
+    }
+
+    public function test_a_commission_rewarded_ambassador_still_sees_their_balance(): void
+    {
+        ['user' => $user] = $this->createLoggedInCapableAmbassador();
+
+        $this->actingAs($user)
+            ->get($this->ambassadorUrl())
+            ->assertOk()
+            ->assertSee('Solde total de vos gains')
+            ->assertSee('Mes gains');
     }
 
     public function test_a_guest_is_redirected_to_login(): void

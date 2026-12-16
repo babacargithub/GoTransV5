@@ -34,7 +34,7 @@ class AmbassadorEarningService
      * first call per customer creates a line (a customer is acquired once); later bookings return it
      * unchanged. The line stays pending until 24h after the departure, then approveDueEarnings() releases it.
      * Returns null when the customer was not brought by an ambassador, when the booking has no departure
-     * to date the approval from, or when no acquisition reward rule currently applies to the ambassador.
+     * to date the approval from, when the ambassador is not rewarded by commission, or when no acquisition reward rule currently applies to them.
      */
     public function recordAcquisitionEarning(Booking $paidBooking): ?AmbassadorEarning
     {
@@ -42,6 +42,10 @@ class AmbassadorEarningService
         $depart = $paidBooking->depart;
 
         if ($customer === null || $customer->ambassador_id === null || $depart === null) {
+            return null;
+        }
+
+        if (! $customer->ambassador->isRewardedByCommission()) {
             return null;
         }
 
@@ -76,7 +80,7 @@ class AmbassadorEarningService
      * Rewards an ambassador whose link was used to book for a customer who already existed: a customer
      * the ambassador did not acquire themselves (that one is rewarded once, as an acquisition) and who is
      * not the ambassador. One line per paid booking, only while a reward rule for existing customers applies
-     * to the ambassador. Returns null when nothing is due.
+     * to the ambassador. Returns null when nothing is due, in particular when the ambassador is not rewarded by commission.
      */
     public function recordExistingCustomerBookingEarning(Booking $paidBooking): ?AmbassadorEarning
     {
@@ -92,6 +96,10 @@ class AmbassadorEarningService
         $isReferringAmbassadorTheCustomer = substr((string) $referringAmbassador->phone_number, -9) === substr((string) $customer->phone_number, -9);
 
         if ($isCustomerAcquiredByReferringAmbassador || $isReferringAmbassadorTheCustomer) {
+            return null;
+        }
+
+        if (! $referringAmbassador->isRewardedByCommission()) {
             return null;
         }
 
