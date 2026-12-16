@@ -278,6 +278,39 @@ class AmbassadorList extends Component
         session()->flash('status', $statusMessage);
     }
 
+    /**
+     * Sends again, by SMS, the invitation link of an ambassador who has not accepted it yet. The link stays
+     * the same, so an SMS sent earlier keeps working.
+     */
+    public function resendInvitation(int $ambassadorId, NotificationService $notificationService): void
+    {
+        if (! $this->allowed(PermissionName::EditAmbassador)) {
+            return;
+        }
+
+        $invitedAmbassador = Ambassador::query()
+            ->where('status', AmbassadorStatus::Invited)
+            ->whereNotNull('invitation_token')
+            ->find($ambassadorId);
+
+        if ($invitedAmbassador === null) {
+            session()->flash('error', "Cette invitation n'est plus en attente.");
+
+            return;
+        }
+
+        try {
+            $notificationService->notifyAmbassadorOfSponsorshipInvitation($invitedAmbassador);
+        } catch (Throwable $smsFailure) {
+            report($smsFailure);
+            session()->flash('error', "Le SMS n'a pas pu être envoyé à {$invitedAmbassador->full_name}.");
+
+            return;
+        }
+
+        session()->flash('status', "L'invitation a été renvoyée à {$invitedAmbassador->full_name}.");
+    }
+
     public function openApproval(int $ambassadorId): void
     {
         if (! $this->allowed(PermissionName::ApproveAmbassador)) {

@@ -94,6 +94,9 @@
                             <flux:table.cell align="center">{{ $ambassador->customers_count }}</flux:table.cell>
                             <flux:table.cell align="center">
                                 <flux:badge size="sm" :color="$ambassador->status->badgeColor()">{{ $ambassador->status->label() }}</flux:badge>
+                                @if ($ambassador->status === \App\Enums\AmbassadorStatus::Invited && $this->abilities['edit'])
+                                    <flux:button size="xs" icon="paper-airplane" wire:click="resendInvitation({{ $ambassador->id }})" wire:loading.attr="disabled" wire:target="resendInvitation({{ $ambassador->id }})">Renvoyer</flux:button>
+                                @endif
                             </flux:table.cell>
                             <flux:table.cell>
                                 <div class="flex items-center justify-end gap-2">

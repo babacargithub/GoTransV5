@@ -10,6 +10,8 @@ use App\Enums\AmbassadorStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
 use App\Models\AmbassadorPayout;
+use App\Models\Booking;
+use App\Models\Customer;
 use App\Models\Trajet;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -98,33 +100,67 @@ class AmbassadorPerformanceService
      * Every active or suspended ambassador with the figures of the back-office statistics page, best first
      * (most new customers, then most existing-customer bookings): new_customers_count, existing_customer_bookings_count,
      * pending_commissions_amount (earned but not yet paid: pending and approved lines) and paid_commissions_amount.
-     * Cancelled earnings are never counted. Ambassadors not rewarded by commission simply have no commissions.
+     * Cancelled earnings and bookings are never counted. Ambassadors not rewarded by commission simply have no commissions.
+     *
+     * The figures come from one grouped query each, whatever the number of ambassadors, instead of subqueries
+     * evaluated per ambassador row.
      *
      * @return Collection<int, Ambassador>
      */
     public function getAmbassadorStatistics(): Collection
     {
-        return Ambassador::query()
+        $ambassadors = Ambassador::query()
             ->whereIn('status', AmbassadorStatus::payableStatuses())
-            ->withCount([
-                'customersWithActiveBooking as new_customers_count',
-                'bookings as existing_customer_bookings_count' => fn (Builder $bookings) => $bookings->whereHas(
-                    'customer',
-                    fn (Builder $customers) => $customers
-                        ->where(fn (Builder $notAcquiredByAmbassador) => $notAcquiredByAmbassador
-                            ->whereNull('customers.ambassador_id')
-                            ->orWhereColumn('customers.ambassador_id', '!=', 'ambassadors.id'))
-                        ->whereRaw("customers.phone_number not like concat('%', right(ambassadors.phone_number, 9))"),
-                ),
-            ])
-            ->withSum(['earnings as pending_commissions_amount' => fn (Builder $earnings) => $earnings
-                ->whereIn('status', [AmbassadorEarningStatus::Pending, AmbassadorEarningStatus::Approved])], 'amount')
-            ->withSum(['earnings as paid_commissions_amount' => fn (Builder $earnings) => $earnings
-                ->where('status', AmbassadorEarningStatus::Paid)], 'amount')
-            ->orderByDesc('new_customers_count')
-            ->orderByDesc('existing_customer_bookings_count')
-            ->orderBy('first_name')
             ->get();
+
+        $ambassadorIds = $ambassadors->modelKeys();
+
+        $newCustomersCounts = Customer::query()
+            ->whereIn('ambassador_id', $ambassadorIds)
+            ->whereHas('bookings')
+            ->selectRaw('ambassador_id, count(*) as total')
+            ->groupBy('ambassador_id')
+            ->pluck('total', 'ambassador_id');
+
+        $existingCustomerBookingsCounts = Booking::query()
+            ->join('customers', 'customers.id', '=', 'bookings.customer_id')
+            ->join('ambassadors', 'ambassadors.id', '=', 'bookings.ambassador_id')
+            ->whereIn('bookings.ambassador_id', $ambassadorIds)
+            ->whereNull('customers.deleted_at')
+            ->where(fn (Builder $notAcquiredByAmbassador) => $notAcquiredByAmbassador
+                ->whereNull('customers.ambassador_id')
+                ->orWhereColumn('customers.ambassador_id', '!=', 'bookings.ambassador_id'))
+            ->whereRaw('right(customers.phone_number, 9) != right(ambassadors.phone_number, 9)')
+            ->selectRaw('bookings.ambassador_id, count(*) as total')
+            ->groupBy('bookings.ambassador_id')
+            ->pluck('total', 'bookings.ambassador_id');
+
+        $commissionAmounts = AmbassadorEarning::query()
+            ->whereIn('ambassador_id', $ambassadorIds)
+            ->whereIn('status', [AmbassadorEarningStatus::Pending, AmbassadorEarningStatus::Approved, AmbassadorEarningStatus::Paid])
+            ->selectRaw('ambassador_id, status, sum(amount) as total')
+            ->groupBy('ambassador_id', 'status')
+            ->get()
+            ->groupBy('ambassador_id');
+
+        return $ambassadors
+            ->each(function (Ambassador $ambassador) use ($newCustomersCounts, $existingCustomerBookingsCounts, $commissionAmounts): void {
+                $ambassadorCommissions = $commissionAmounts->get($ambassador->id, collect());
+                $amountOfStatuses = fn (AmbassadorEarningStatus ...$statuses): int => (int) $ambassadorCommissions
+                    ->filter(fn (AmbassadorEarning $earning): bool => in_array($earning->status, $statuses, true))
+                    ->sum('total');
+
+                $ambassador->new_customers_count = (int) ($newCustomersCounts[$ambassador->id] ?? 0);
+                $ambassador->existing_customer_bookings_count = (int) ($existingCustomerBookingsCounts[$ambassador->id] ?? 0);
+                $ambassador->pending_commissions_amount = $amountOfStatuses(AmbassadorEarningStatus::Pending, AmbassadorEarningStatus::Approved);
+                $ambassador->paid_commissions_amount = $amountOfStatuses(AmbassadorEarningStatus::Paid);
+            })
+            ->sortBy([
+                ['new_customers_count', 'desc'],
+                ['existing_customer_bookings_count', 'desc'],
+                ['first_name', 'asc'],
+            ])
+            ->values();
     }
 
     public function countSponsoredAmbassadors(Ambassador $ambassador): int

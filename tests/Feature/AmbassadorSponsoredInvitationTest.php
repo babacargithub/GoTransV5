@@ -383,4 +383,22 @@ class AmbassadorSponsoredInvitationTest extends TestCase
 
         $this->assertSame(AmbassadorStatus::PendingApproval, $pendingAmbassador->refresh()->status);
     }
+
+    public function test_the_back_office_resends_the_invitation_of_an_invited_ambassador_only(): void
+    {
+        $manager = $this->createUserWithPermissions([PermissionName::ViewAmbassadors->value, PermissionName::EditAmbassador->value]);
+        $invitedAmbassador = Ambassador::factory()->invited()->sponsoredBy(Ambassador::factory()->create())->create();
+        $activeAmbassador = Ambassador::factory()->create();
+
+        $this->mock(NotificationService::class, function (MockInterface $notificationService) use ($invitedAmbassador): void {
+            $notificationService->shouldReceive('notifyAmbassadorOfSponsorshipInvitation')
+                ->once()
+                ->withArgs(fn (Ambassador $notified): bool => $notified->id === $invitedAmbassador->id);
+        });
+
+        Livewire::actingAs($manager)
+            ->test(AmbassadorList::class)
+            ->call('resendInvitation', $invitedAmbassador->id)
+            ->call('resendInvitation', $activeAmbassador->id);
+    }
 }
