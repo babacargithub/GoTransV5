@@ -56,6 +56,7 @@ class Booking extends Model
         'booked_for_customer',
         'round_trip_id',
         'trip_leg',
+        'agent_note',
     ];
 
     /**

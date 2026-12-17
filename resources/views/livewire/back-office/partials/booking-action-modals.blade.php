@@ -52,6 +52,29 @@
     @endif
 </flux:modal>
 
+<flux:modal wire:model.self="showNoteModal" wire:key="booking-note-modal" class="w-full max-w-md">
+    <form wire:submit="saveBookingNote" class="space-y-6">
+        <div>
+            <flux:heading size="lg">Note pour les agents de terrain</flux:heading>
+            <flux:text class="mt-2">
+                Cette note s'affiche à côté du passager sur la liste des passagers et dans les exports. Laissez vide pour la supprimer.
+            </flux:text>
+        </div>
+
+        <flux:field>
+            <flux:textarea wire:model="bookingNoteText" rows="4" maxlength="1000" placeholder="Ex. : personne à mobilité réduite, bagage volumineux, rappeler avant le départ…" />
+            <flux:error name="bookingNoteText" />
+        </flux:field>
+
+        <div class="flex items-center justify-end gap-2">
+            <flux:button variant="ghost" wire:click="closeBookingNoteModal">Annuler</flux:button>
+            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveBookingNote">
+                Enregistrer
+            </flux:button>
+        </div>
+    </form>
+</flux:modal>
+
 <flux:modal wire:model.self="showTransferModal" wire:key="booking-transfer-modal" class="w-full max-w-2xl">
     @if ($showTransferModal)
     <div class="space-y-6">

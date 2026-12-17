@@ -95,7 +95,20 @@
                                 </div>
                             </flux:table.cell>
 
-                            <flux:table.cell variant="strong">{{ $booking['client']['fullName'] }}</flux:table.cell>
+                            <flux:table.cell variant="strong">
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span>{{ $booking['client']['fullName'] }}</span>
+                                    @foreach ($booking['client']['tags'] ?? [] as $customerTag)
+                                        <x-back-office.customer-tag-badge :color="$customerTag['color']">{{ $customerTag['name'] }}</x-back-office.customer-tag-badge>
+                                    @endforeach
+                                </div>
+                                @if (! empty($booking['agentNote']))
+                                    <div class="mt-1 flex items-start gap-1 text-xs font-normal text-amber-700 dark:text-amber-400">
+                                        <flux:icon.chat-bubble-left-ellipsis variant="micro" class="mt-0.5 shrink-0" />
+                                        <span class="whitespace-pre-line">{{ $booking['agentNote'] }}</span>
+                                    </div>
+                                @endif
+                            </flux:table.cell>
 
                             <flux:table.cell class="whitespace-nowrap">
                                 <a

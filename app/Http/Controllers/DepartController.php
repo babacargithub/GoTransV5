@@ -434,7 +434,7 @@ class DepartController extends Controller
     {
         $query = $depart->bookings()->getQuery();
         $query = Booking::bookingsOrdererByTrajet($depart->trajet, $query);
-        $bookings = $query->with(['seat.seat', 'customer', 'point_dep', 'ticket'])->get();
+        $bookings = $query->with(['seat.seat', 'customer.tags', 'point_dep', 'ticket'])->get();
 
         if ($request->routeIs('back-office.*')) {
             return $this->filteredBookingsExportResponse(

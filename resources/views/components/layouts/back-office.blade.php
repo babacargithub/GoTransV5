@@ -75,6 +75,21 @@
                 </flux:navmenu>
             </flux:dropdown>
 
+            <flux:dropdown>
+                <flux:navbar.item
+                    icon="user-group"
+                    icon:trailing="chevron-down"
+                    :current="request()->routeIs('back-office.customers.*', 'back-office.customer-categories.*', 'back-office.customer-tags.*')"
+                >
+                    Clients
+                </flux:navbar.item>
+                <flux:navmenu>
+                    <flux:navmenu.item icon="list-bullet" :href="route('back-office.customers.index')" :current="request()->routeIs('back-office.customers.*')">Liste des clients</flux:navmenu.item>
+                    <flux:navmenu.item icon="squares-2x2" :href="route('back-office.customer-categories.index')" :current="request()->routeIs('back-office.customer-categories.*')">Catégories</flux:navmenu.item>
+                    <flux:navmenu.item icon="tag" :href="route('back-office.customer-tags.index')" :current="request()->routeIs('back-office.customer-tags.*')">Étiquettes de client</flux:navmenu.item>
+                </flux:navmenu>
+            </flux:dropdown>
+
             @if (\App\Enums\PermissionName::ViewAmbassadors->allowedForCurrentUser())
                 <flux:dropdown>
                     <flux:navbar.item
@@ -160,6 +175,12 @@
                     @if (\App\Enums\PermissionName::ViewDepartFeedback->allowedForCurrentUser())
                         <flux:menu.item icon="star" :href="route('back-office.depart-feedbacks.report')">Avis clients</flux:menu.item>
                     @endif
+                </flux:menu.group>
+
+                <flux:menu.group heading="Clients">
+                    <flux:menu.item icon="list-bullet" :href="route('back-office.customers.index')">Liste des clients</flux:menu.item>
+                    <flux:menu.item icon="squares-2x2" :href="route('back-office.customer-categories.index')">Catégories</flux:menu.item>
+                    <flux:menu.item icon="tag" :href="route('back-office.customer-tags.index')">Étiquettes de client</flux:menu.item>
                 </flux:menu.group>
 
                 @if (\App\Enums\PermissionName::ViewAmbassadors->allowedForCurrentUser())

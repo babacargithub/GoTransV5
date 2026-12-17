@@ -4,9 +4,20 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CustomerCategory extends Model
 {
-    protected $table = 'customer_categories';
     use HasFactory;
+
+    protected $table = 'customer_categories';
+
+    public $timestamps = false;
+
+    protected $fillable = ['name', 'abrv', 'comments'];
+
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
+    }
 }

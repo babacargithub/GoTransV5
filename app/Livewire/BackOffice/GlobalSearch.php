@@ -214,7 +214,7 @@ class GlobalSearch extends Component
         }
 
         return $this->foundBookingsQuery()
-            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer'])
+            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer.tags'])
             ->orderBy('bookings.id')
             ->get()
             ->map(fn (Booking $booking): array => $this->mapBookingRow($booking))
@@ -283,7 +283,7 @@ class GlobalSearch extends Component
         }
 
         return $this->customerBookingsQuery()
-            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer'])
+            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer.tags'])
             ->get()
             ->filter(function (Booking $booking) use ($past): bool {
                 $isPastBooking = $booking->trashed() || ($booking->depart?->isPassed() ?? true);
@@ -324,9 +324,11 @@ class GlobalSearch extends Component
                 'transactionId' => $booking->ticket?->comment,
                 'group_id' => $booking->group_id,
             ],
+            'agentNote' => $booking->agent_note,
             'client' => [
                 'fullName' => normalize_passenger_display_name($booking->customer->full_name),
                 'phoneNumber' => $booking->customer->phone_number,
+                'tags' => $booking->customer->tagBadges(),
             ],
         ];
     }

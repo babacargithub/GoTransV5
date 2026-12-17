@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Customer extends Model
 {
-    //
+    use HasFactory;
     use SoftDeletes;
 
     protected $fillable = [
@@ -44,6 +46,28 @@ class Customer extends Model
     public function ambassador(): BelongsTo
     {
         return $this->belongsTo(Ambassador::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(CustomerCategory::class, 'customer_category_id');
+    }
+
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerTag::class, 'customer_customer_tag')->withTimestamps();
+    }
+
+    /**
+     * The customer's tags as plain arrays, for booking rows (the tags relation must be loaded to avoid N+1).
+     *
+     * @return array<int, array{name: string, color: string}>
+     */
+    public function tagBadges(): array
+    {
+        return $this->tags
+            ->map(fn (CustomerTag $tag): array => ['name' => $tag->name, 'color' => $tag->color])
+            ->all();
     }
 
     public function bookings(): HasMany

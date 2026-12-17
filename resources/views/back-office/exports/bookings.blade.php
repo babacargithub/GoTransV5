@@ -56,6 +56,26 @@
 
         .seat-cell { font-weight: 700; white-space: nowrap; }
         .muted { color: #a1a1aa; }
+        .agent-note {
+            margin-top: 3px;
+            padding: 3px 6px;
+            border-left: 3px solid #f59e0b;
+            background: #fffbeb;
+            font-weight: 600;
+            white-space: pre-line;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .customer-tag {
+            display: inline-block;
+            margin: 2px 0 0 4px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
         .empty-state { margin-top: 24px; font-size: 13px; color: #3f3f46; }
 
         .document-footer { margin-top: 24px; font-size: 11px; color: #71717a; }
@@ -101,7 +121,16 @@
                         <td class="seat-cell">
                             {{ $booking->seat_number ?? '—' }}
                         </td>
-                        <td>{{ normalize_passenger_display_name($booking->passenger_full_name) }}</td>
+                        <td>
+                            {{ normalize_passenger_display_name($booking->passenger_full_name) }}
+                            @foreach ($booking->customer->tags as $customerTag)
+                                @php($tagTextColor = ((hexdec(substr($customerTag->color, 1, 2)) * 299 + hexdec(substr($customerTag->color, 3, 2)) * 587 + hexdec(substr($customerTag->color, 5, 2)) * 114) / 1000) > 150 ? '#18181b' : '#ffffff')
+                                <span class="customer-tag" style="background-color: {{ $customerTag->color }}; color: {{ $tagTextColor }};">{{ $customerTag->name }}</span>
+                            @endforeach
+                            @if ($booking->agent_note)
+                                <div class="agent-note">Note : {{ $booking->agent_note }}</div>
+                            @endif
+                        </td>
                         <td>{{ $booking->customer->phone_number }}</td>
                         <td>{{ $booking->point_dep->name }}</td>
                         <td>

@@ -44,4 +44,15 @@ class LayoutNavigationVisibilityTest extends TestCase
             ->get(route('back-office.departs.index'))
             ->assertDontSeeLivewire('back-office.total-caisse-balance');
     }
+
+    public function test_the_clients_menu_links_to_the_customer_pages(): void
+    {
+        $this->actingAs($this->createUserWithPermissions([]))
+            ->get(route('back-office.departs.index'))
+            ->assertOk()
+            ->assertSee(route('back-office.customers.index'), false)
+            ->assertSee(route('back-office.customer-categories.index'), false)
+            ->assertSee(route('back-office.customer-tags.index'), false)
+            ->assertSee('Étiquettes de client');
+    }
 }

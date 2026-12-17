@@ -232,7 +232,7 @@ class BusController extends Controller
         // if trajet id is 1, order by seat number, if trajet id is 2, order by pointDep.position
         $query = $bus->bookings()->getQuery();
         $query = Booking::bookingsOrdererByTrajet($bus->depart->trajet, $query);
-        $bookings = $query->with(['seat.seat', 'customer', 'point_dep', 'ticket'])->get();
+        $bookings = $query->with(['seat.seat', 'customer.tags', 'point_dep', 'ticket'])->get();
 
         if ($request->routeIs('back-office.*')) {
             $departLabel = $bus->depart->identifier(with_trajet_prefix: true);
