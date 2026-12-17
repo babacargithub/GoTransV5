@@ -237,4 +237,60 @@ class ScreenshotBatchTest extends TestCase
             File::delete($zipFilePath);
         }
     }
+
+    public function test_the_selected_batches_download_as_one_zip_without_the_batches_of_other_agents(): void
+    {
+        $this->travelTo('2026-03-05 14:30:00');
+        $fieldAgent = User::factory()->create();
+        $screenshotBatchService = app(ScreenshotBatchService::class);
+        $batches = collect([
+            ['user_id' => $fieldAgent->id, 'note' => 'Droit'],
+            ['user_id' => $fieldAgent->id, 'note' => 'Eco'],
+            ['note' => 'Collegue'],
+        ])->map(function (array $attributes) use ($screenshotBatchService): ScreenshotBatch {
+            $batch = ScreenshotBatch::factory()->create($attributes);
+            $screenshotBatchService->addImagesToBatch($batch, [UploadedFile::fake()->image('a.png')]);
+
+            return $batch;
+        });
+
+        $response = $this->actingAs($fieldAgent)
+            ->get(route('back-office.screenshot-batches.download-selection', ['batches' => $batches->pluck('uuid')->all()]))
+            ->assertOk()
+            ->assertDownload('captures-ecran-2026-03-05_143000.zip');
+
+        $zipFile = $response->baseResponse->getFile();
+        $zipArchive = new ZipArchive;
+        $this->assertTrue($zipArchive->open($zipFile->getPathname()));
+        $this->assertSame(
+            ['droit_05-03-2026_14h30/capture-001.png', 'eco_05-03-2026_14h30/capture-001.png'],
+            [$zipArchive->getNameIndex(0), $zipArchive->getNameIndex(1)],
+        );
+        $this->assertSame(2, $zipArchive->numFiles);
+        $zipArchive->close();
+
+        ob_start();
+        $response->baseResponse->sendContent();
+        ob_end_clean();
+        $this->assertFileDoesNotExist($zipFile->getPathname());
+    }
+
+    public function test_a_selection_holding_too_many_images_is_refused(): void
+    {
+        $fieldAgent = User::factory()->create();
+        $oversizedBatch = ScreenshotBatch::factory()->create([
+            'user_id' => $fieldAgent->id,
+            'file_count' => ScreenshotBatchService::MAXIMUM_IMAGES_PER_DOWNLOAD + 1,
+        ]);
+
+        $this->actingAs($fieldAgent)
+            ->get(route('back-office.screenshot-batches.download-selection', ['batches' => [$oversizedBatch->uuid]]))
+            ->assertUnprocessable();
+
+        Livewire::actingAs($fieldAgent)->test(ScreenshotBatchList::class)
+            ->set('selectedBatchUuids', [$oversizedBatch->uuid])
+            ->assertDontSeeHtml('telecharger-selection')
+            ->call('clearSelection')
+            ->assertSet('selectedBatchUuids', []);
+    }
 }

@@ -6,7 +6,6 @@ use App\Models\ScreenshotBatch;
 use App\Services\ScreenshotBatchService;
 use DomainException;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -30,6 +29,13 @@ class ScreenshotBatchList extends Component
     private const MAXIMUM_IMAGE_SIZE_KILOBYTES = 10240;
 
     public string $note = '';
+
+    /**
+     * Uuids of the batches ticked for a grouped download, kept across pages.
+     *
+     * @var array<int, string>
+     */
+    public array $selectedBatchUuids = [];
 
     /**
      * The chunk of images currently being attached to the batch.
@@ -107,16 +113,27 @@ class ScreenshotBatchList extends Component
         $this->resetPage();
     }
 
+    public function clearSelection(): void
+    {
+        $this->selectedBatchUuids = [];
+    }
+
     public function render(): View
     {
         return view('livewire.back-office.screenshot-batch-list', [
             'userSeesAllBatches' => auth()->user()->hasFullAccess(),
             'batches' => ScreenshotBatch::query()
                 ->with('user')
-                ->unless(auth()->user()->hasFullAccess(), fn (Builder $batchQuery) => $batchQuery->where('user_id', auth()->id()))
+                ->viewableBy(auth()->user())
                 ->latest()
                 ->paginate(15),
             'maximumImagesPerBatch' => ScreenshotBatchService::MAXIMUM_IMAGES_PER_BATCH,
+            'selectedImageCount' => $this->selectedBatchUuids === [] ? 0 : (int) ScreenshotBatch::query()
+                ->viewableBy(auth()->user())
+                ->whereIn('uuid', $this->selectedBatchUuids)
+                ->sum('file_count'),
+            'maximumImagesPerDownload' => ScreenshotBatchService::MAXIMUM_IMAGES_PER_DOWNLOAD,
+            'maximumBatchesPerDownload' => ScreenshotBatchService::MAXIMUM_BATCHES_PER_DOWNLOAD,
         ]);
     }
 }

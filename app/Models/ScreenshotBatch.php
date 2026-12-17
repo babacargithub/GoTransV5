@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ScreenshotBatchStatus;
 use Database\Factories\ScreenshotBatchFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,16 @@ class ScreenshotBatch extends Model
     public function isViewableBy(User $user): bool
     {
         return $this->isOwnedBy($user) || $user->hasFullAccess();
+    }
+
+    /**
+     * The batches the user may open, the query counterpart of isViewableBy().
+     *
+     * @param  Builder<ScreenshotBatch>  $batchQuery
+     */
+    public function scopeViewableBy(Builder $batchQuery, User $user): void
+    {
+        $batchQuery->unless($user->hasFullAccess(), fn (Builder $ownBatchQuery) => $ownBatchQuery->where('user_id', $user->id));
     }
 
     /**

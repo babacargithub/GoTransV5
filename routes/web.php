@@ -256,6 +256,8 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
         ->name('departs.waiting-customers-export');
 
     Route::get('captures-ecran', ScreenshotBatchList::class)->name('screenshot-batches.index');
+    Route::get('captures-ecran/telecharger-selection', [ScreenshotBatchImageController::class, 'downloadSelection'])
+        ->name('screenshot-batches.download-selection');
     Route::get('captures-ecran/{screenshotBatch:uuid}', ScreenshotBatchShow::class)->name('screenshot-batches.show');
     Route::get('captures-ecran/{screenshotBatch:uuid}/telecharger', [ScreenshotBatchImageController::class, 'download'])
         ->name('screenshot-batches.download');
