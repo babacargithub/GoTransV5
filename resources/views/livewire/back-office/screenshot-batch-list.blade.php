@@ -153,18 +153,25 @@
 
     <div class="mt-3 space-y-3">
         @forelse ($batches as $batch)
-            <a
-                href="{{ route('back-office.screenshot-batches.show', $batch->uuid) }}"
-                wire:navigate
+            <div
                 wire:key="screenshot-batch-{{ $batch->id }}"
-                class="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 p-4 text-zinc-900 hover:bg-zinc-50 dark:border-zinc-700 dark:text-white dark:hover:bg-zinc-800"
+                class="flex items-center gap-3 rounded-xl border border-zinc-200 pr-4 dark:border-zinc-700"
             >
-                <div class="min-w-0">
-                    <div class="truncate font-medium">{{ $batch->note ?? 'Sans nom' }}</div>
-                    <flux:text class="truncate text-sm">{{ $batch->created_at->locale('fr')->translatedFormat('d F Y à H:i') }} · {{ $batch->file_count }} image(s){{ $userSeesAllBatches ? ' · '.($batch->user?->name ?? 'Inconnu') : '' }}</flux:text>
-                </div>
-                <flux:badge size="sm" :color="$batch->status->badgeColor()">{{ $batch->status->label() }}</flux:badge>
-            </a>
+                <a
+                    href="{{ route('back-office.screenshot-batches.show', $batch->uuid) }}"
+                    wire:navigate
+                    class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-l-xl p-4 text-zinc-900 hover:bg-zinc-50 dark:text-white dark:hover:bg-zinc-800"
+                >
+                    <div class="min-w-0">
+                        <div class="truncate font-medium">{{ $batch->note ?? 'Sans nom' }}</div>
+                        <flux:text class="truncate text-sm">{{ $batch->created_at->locale('fr')->translatedFormat('d F Y à H:i') }} · {{ $batch->file_count }} image(s){{ $userSeesAllBatches ? ' · '.($batch->user?->name ?? 'Inconnu') : '' }}</flux:text>
+                    </div>
+                    <flux:badge size="sm" :color="$batch->status->badgeColor()">{{ $batch->status->label() }}</flux:badge>
+                </a>
+                @if ($batch->file_count > 0)
+                    <flux:button size="sm" icon="arrow-down-tray" :href="route('back-office.screenshot-batches.download', $batch->uuid)" aria-label="Télécharger (zip)">Zip</flux:button>
+                @endif
+            </div>
         @empty
             <flux:text>Vous n'avez encore envoyé aucune capture.</flux:text>
         @endforelse

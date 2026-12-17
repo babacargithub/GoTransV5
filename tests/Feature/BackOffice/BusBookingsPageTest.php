@@ -12,6 +12,7 @@ use App\Models\Booking;
 use App\Models\BookingTransfer;
 use App\Models\Bus;
 use App\Models\Customer;
+use App\Models\CustomerTag;
 use App\Models\Depart;
 use App\Models\HeureDepart;
 use App\Models\PointDep;
@@ -99,6 +100,64 @@ class BusBookingsPageTest extends TestCase
             'booking' => $booking->fresh(),
             'customer' => $customer,
         ];
+    }
+
+    public function test_the_passenger_table_shows_the_customer_tags_next_to_the_name(): void
+    {
+        ['bus' => $bus, 'customer' => $customer] = $this->createBusWithOnePassenger();
+        $customer->tags()->attach(CustomerTag::factory()->create(['name' => 'Fidèle test', 'color' => '#123456']));
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(BusBookings::class, ['bus' => $bus])
+            ->assertSeeHtml('background-color: #123456')
+            ->assertSee('Fidèle test');
+    }
+
+    public function test_a_back_office_agent_can_attach_a_note_to_a_booking_and_it_shows_on_the_passenger_list(): void
+    {
+        ['bus' => $bus, 'booking' => $booking] = $this->createBusWithOnePassenger();
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(BusBookings::class, ['bus' => $bus])
+            ->call('openBookingNoteModal', $booking->id)
+            ->assertSet('showNoteModal', true)
+            ->set('bookingNoteText', 'Passager à mobilité réduite')
+            ->call('saveBookingNote')
+            ->assertHasNoErrors()
+            ->assertSet('showNoteModal', false)
+            ->assertSee('Passager à mobilité réduite');
+
+        $this->assertSame('Passager à mobilité réduite', $booking->fresh()->agent_note);
+    }
+
+    public function test_saving_an_empty_note_removes_it_and_a_too_long_note_is_rejected(): void
+    {
+        ['bus' => $bus, 'booking' => $booking] = $this->createBusWithOnePassenger();
+        $booking->update(['agent_note' => 'À supprimer']);
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(BusBookings::class, ['bus' => $bus])
+            ->call('openBookingNoteModal', $booking->id)
+            ->assertSet('bookingNoteText', 'À supprimer')
+            ->set('bookingNoteText', str_repeat('a', 1001))
+            ->call('saveBookingNote')
+            ->assertHasErrors(['bookingNoteText'])
+            ->set('bookingNoteText', '  ')
+            ->call('saveBookingNote')
+            ->assertHasNoErrors();
+
+        $this->assertNull($booking->fresh()->agent_note);
+    }
+
+    public function test_a_note_cannot_be_attached_to_a_booking_of_another_bus(): void
+    {
+        ['bus' => $bus] = $this->createBusWithOnePassenger();
+        ['booking' => $otherBooking] = $this->createBusWithOnePassenger();
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(BusBookings::class, ['bus' => $bus])
+            ->call('openBookingNoteModal', $otherBooking->id)
+            ->assertSet('showNoteModal', false);
     }
 
     /**

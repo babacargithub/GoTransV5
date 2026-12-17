@@ -8,6 +8,7 @@ use App\Models\BookingTransfer;
 use App\Models\Bus;
 use App\Models\BusSeat;
 use App\Models\Customer;
+use App\Models\CustomerTag;
 use App\Models\Depart;
 use App\Models\HeureDepart;
 use App\Models\Horaire;
@@ -794,6 +795,29 @@ class DepartListPageTest extends TestCase
         $response->assertSee('Awa Fatou NDIAYE');
         $response->assertSee((string) $customer->phone_number);
         $response->assertSee('wave');
+    }
+
+    public function test_the_depart_export_shows_the_customer_tags_next_to_the_name(): void
+    {
+        ['depart' => $depart, 'customer' => $customer] = $this->createUpcomingDepartWithOnePaidSeatedPassenger();
+        $customer->tags()->attach(CustomerTag::factory()->create(['name' => 'Fidèle test', 'color' => '#123456']));
+
+        $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.departs.bookings-export', $depart->id))
+            ->assertOk()
+            ->assertSee('Fidèle test')
+            ->assertSee('background-color: #123456', false);
+    }
+
+    public function test_the_depart_export_shows_the_booking_note(): void
+    {
+        ['depart' => $depart, 'customer' => $customer] = $this->createUpcomingDepartWithOnePaidSeatedPassenger();
+        $customer->bookings()->update(['agent_note' => 'Rappeler avant le départ']);
+
+        $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.departs.bookings-export', $depart->id))
+            ->assertOk()
+            ->assertSee('Rappeler avant le départ');
     }
 
     public function test_the_depart_export_filters_to_paid_bookings_only(): void

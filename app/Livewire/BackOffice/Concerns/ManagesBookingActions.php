@@ -60,6 +60,12 @@ trait ManagesBookingActions
 
     public ?int $editDestinationId = null;
 
+    public bool $showNoteModal = false;
+
+    public ?int $noteBookingId = null;
+
+    public ?string $bookingNoteText = null;
+
     /**
      * Resolve the booking for a row action, scoped/authorised to what the host
      * page is allowed to touch (a bus's bookings, a customer's bookings, …).
@@ -592,6 +598,61 @@ trait ManagesBookingActions
                 ->map(fn (Destination $destination): array => ['id' => $destination->id, 'name' => $destination->name])
                 ->all(),
         ];
+    }
+
+    public function openBookingNoteModal(int $bookingId): void
+    {
+        $this->resetFlashMessages();
+
+        $booking = $this->resolveBookingForActionOrFlash($bookingId);
+
+        if ($booking === null) {
+            return;
+        }
+
+        $this->noteBookingId = $booking->id;
+        $this->bookingNoteText = $booking->agent_note;
+        $this->resetValidation();
+        $this->showNoteModal = true;
+    }
+
+    public function closeBookingNoteModal(): void
+    {
+        $this->showNoteModal = false;
+        $this->noteBookingId = null;
+        $this->bookingNoteText = null;
+        $this->resetValidation();
+    }
+
+    /**
+     * Attach (or clear, when empty) the note meant for the field agents.
+     */
+    public function saveBookingNote(): void
+    {
+        $this->resetFlashMessages();
+
+        if ($this->noteBookingId === null) {
+            return;
+        }
+
+        $booking = $this->resolveBookingForActionOrFlash($this->noteBookingId);
+
+        if ($booking === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'bookingNoteText' => ['nullable', 'string', 'max:1000'],
+        ], attributes: ['bookingNoteText' => 'note']);
+
+        $noteText = trim((string) $validated['bookingNoteText']);
+        $booking->update(['agent_note' => $noteText !== '' ? $noteText : null]);
+
+        $this->closeBookingNoteModal();
+        $this->flashStatusMessage = $noteText !== ''
+            ? 'Note enregistrée pour '.normalize_passenger_display_name($booking->customer->full_name).'.'
+            : 'Note supprimée pour '.normalize_passenger_display_name($booking->customer->full_name).'.';
+        $this->refreshBookingRows();
     }
 
     public function saveBookingEdit(): void

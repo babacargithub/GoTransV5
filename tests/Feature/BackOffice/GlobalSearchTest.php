@@ -7,6 +7,7 @@ use App\Livewire\BackOffice\GlobalSearch;
 use App\Manager\BookingManager;
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\CustomerTag;
 use App\Models\Depart;
 use App\Models\Trajet;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -125,6 +126,36 @@ class GlobalSearchTest extends TestCase
         $this->assertSame([$pastBooking->id], collect($component->instance()->pastBookingRows)->pluck('id')->all());
     }
 
+    public function test_the_booking_rows_carry_the_customer_tags(): void
+    {
+        ['customer' => $customer] = $this->createCustomerWithBookings();
+        $customer->tags()->attach(CustomerTag::factory()->create(['name' => 'Fidèle test', 'color' => '#123456']));
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(GlobalSearch::class)
+            ->set('searchQuery', (string) $customer->phone_number);
+
+        $this->assertSame(
+            [['name' => 'Fidèle test', 'color' => '#123456']],
+            $component->instance()->currentBookingRows[0]['client']['tags']
+        );
+    }
+
+    public function test_a_note_can_be_attached_from_the_search_dialog(): void
+    {
+        ['customer' => $customer, 'currentBooking' => $currentBooking] = $this->createCustomerWithBookings();
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(GlobalSearch::class)
+            ->set('searchQuery', (string) $customer->phone_number)
+            ->call('openBookingNoteModal', $currentBooking->id)
+            ->set('bookingNoteText', 'Bagage volumineux')
+            ->call('saveBookingNote');
+
+        $this->assertSame('Bagage volumineux', $currentBooking->fresh()->agent_note);
+        $this->assertSame('Bagage volumineux', $component->instance()->currentBookingRows[0]['agentNote']);
+    }
+
     public function test_only_bookings_made_as_a_group_are_flagged_as_grouped(): void
     {
         ['customer' => $customer, 'currentBooking' => $currentBooking, 'pastBooking' => $pastBooking] = $this->createCustomerWithBookings();
@@ -200,5 +231,18 @@ class GlobalSearchTest extends TestCase
             ->get(route('back-office.departs.index'))
             ->assertOk()
             ->assertSeeLivewire(GlobalSearch::class);
+    }
+
+    public function test_the_travel_history_of_a_customer_picked_elsewhere_opens_in_the_same_dialog(): void
+    {
+        $customer = Customer::factory()->create(['nom' => 'Historiquezz']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(GlobalSearch::class)
+            ->dispatch('show-customer-travel-history', customerId: $customer->id)
+            ->assertSet('showResultDialog', true)
+            ->assertSet('foundCustomerId', $customer->id)
+            ->assertSet('activeResultTab', 'past')
+            ->assertSee($customer->phone_number);
     }
 }

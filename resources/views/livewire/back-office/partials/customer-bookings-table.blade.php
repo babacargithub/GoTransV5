@@ -42,8 +42,13 @@
                     @php($rowIsCancelled = ! empty($booking['isCancelled']))
                     <flux:table.row wire:key="search-booking-{{ $booking['id'] }}">
                         @if ($showCustomerColumn)
-                            <flux:table.cell class="whitespace-nowrap">
-                                <div class="font-medium">{{ $booking['client']['fullName'] }}</div>
+                            <flux:table.cell>
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span class="font-medium">{{ $booking['client']['fullName'] }}</span>
+                                    @foreach ($booking['client']['tags'] ?? [] as $customerTag)
+                                        <x-back-office.customer-tag-badge :color="$customerTag['color']">{{ $customerTag['name'] }}</x-back-office.customer-tag-badge>
+                                    @endforeach
+                                </div>
                                 <div class="text-xs font-normal text-zinc-500 dark:text-zinc-400">{{ $booking['client']['phoneNumber'] }}</div>
                             </flux:table.cell>
                         @endif
@@ -68,6 +73,13 @@
                                     </flux:tooltip>
                                 @endif
                             </div>
+
+                            @if (! empty($booking['agentNote']))
+                                <div class="mt-1 flex max-w-48 items-start gap-1 text-xs font-normal text-amber-700 dark:text-amber-400">
+                                    <flux:icon.chat-bubble-left-ellipsis variant="micro" class="mt-0.5 shrink-0" />
+                                    <span class="whitespace-pre-line">{{ $booking['agentNote'] }}</span>
+                                </div>
+                            @endif
                         </flux:table.cell>
 
                         <flux:table.cell class="whitespace-nowrap">

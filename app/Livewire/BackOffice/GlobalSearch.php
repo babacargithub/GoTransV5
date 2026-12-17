@@ -10,6 +10,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -120,9 +121,24 @@ class GlobalSearch extends Component
             return;
         }
 
+        $this->openCustomerDialog($customer->id, 'reservations');
+    }
+
+    /**
+     * Opens the same result dialog for a customer picked elsewhere (e.g. the Clients page), on their past trips.
+     */
+    #[On('show-customer-travel-history')]
+    public function showCustomerTravelHistory(int $customerId): void
+    {
+        $this->openCustomerDialog($customerId, 'past');
+    }
+
+    private function openCustomerDialog(int $customerId, string $resultTab): void
+    {
+        $this->refreshBookingRows();
         $this->foundGroupId = null;
-        $this->foundCustomerId = $customer->id;
-        $this->activeResultTab = 'reservations';
+        $this->foundCustomerId = $customerId;
+        $this->activeResultTab = $resultTab;
         $this->resetFlashMessages();
         $this->showResultDialog = true;
     }
@@ -214,7 +230,7 @@ class GlobalSearch extends Component
         }
 
         return $this->foundBookingsQuery()
-            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer'])
+            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer.tags'])
             ->orderBy('bookings.id')
             ->get()
             ->map(fn (Booking $booking): array => $this->mapBookingRow($booking))
@@ -283,7 +299,7 @@ class GlobalSearch extends Component
         }
 
         return $this->customerBookingsQuery()
-            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer'])
+            ->with(['seat.seat', 'ticket', 'depart.trajet', 'bus', 'point_dep', 'destination', 'customer.tags'])
             ->get()
             ->filter(function (Booking $booking) use ($past): bool {
                 $isPastBooking = $booking->trashed() || ($booking->depart?->isPassed() ?? true);
@@ -324,9 +340,11 @@ class GlobalSearch extends Component
                 'transactionId' => $booking->ticket?->comment,
                 'group_id' => $booking->group_id,
             ],
+            'agentNote' => $booking->agent_note,
             'client' => [
                 'fullName' => normalize_passenger_display_name($booking->customer->full_name),
                 'phoneNumber' => $booking->customer->phone_number,
+                'tags' => $booking->customer->tagBadges(),
             ],
         ];
     }

@@ -38,6 +38,17 @@
         </flux:tooltip>
     @endif
 
+    <flux:tooltip :content="! empty($booking['agentNote']) ? 'Modifier la note pour les agents de terrain' : 'Ajouter une note pour les agents de terrain'">
+        <flux:button
+            size="sm"
+            variant="ghost"
+            icon="chat-bubble-left-ellipsis"
+            :icon:class="! empty($booking['agentNote']) ? 'text-amber-500 dark:text-amber-400' : 'text-zinc-400 dark:text-zinc-500'"
+            aria-label="Note pour les agents de terrain"
+            wire:click="openBookingNoteModal({{ $booking['id'] }})"
+        />
+    </flux:tooltip>
+
     @if ($canRestore)
         <flux:tooltip content="Remettre la réservation">
             <flux:button

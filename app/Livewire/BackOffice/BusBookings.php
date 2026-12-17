@@ -76,7 +76,7 @@ class BusBookings extends Component
 
         $orderedBookings = $this->bus->bookings()
             ->with([
-                'customer',
+                'customer.tags',
                 'seat.seat',
                 'ticket',
                 'point_dep',
@@ -89,9 +89,17 @@ class BusBookings extends Component
             ->sortBy(fn (Booking $booking): array => $this->bookingSortKey($booking))
             ->values();
 
+        $customerTagsByBookingId = $orderedBookings->mapWithKeys(
+            fn (Booking $booking): array => [$booking->id => $booking->customer->tagBadges()]
+        );
+
+        $agentNotesByBookingId = $orderedBookings->mapWithKeys(fn (Booking $booking): array => [$booking->id => $booking->agent_note]);
+
         return collect(BookingResource::collection($orderedBookings)->resolve(request()))
-            ->map(function (array $bookingRow): array {
+            ->map(function (array $bookingRow) use ($customerTagsByBookingId, $agentNotesByBookingId): array {
                 $bookingRow['client']['fullName'] = normalize_passenger_display_name($bookingRow['client']['fullName']);
+                $bookingRow['client']['tags'] = $customerTagsByBookingId[$bookingRow['id']] ?? [];
+                $bookingRow['agentNote'] = $agentNotesByBookingId[$bookingRow['id']] ?? null;
 
                 return $bookingRow;
             })
