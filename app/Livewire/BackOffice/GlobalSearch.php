@@ -10,6 +10,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /**
@@ -120,9 +121,24 @@ class GlobalSearch extends Component
             return;
         }
 
+        $this->openCustomerDialog($customer->id, 'reservations');
+    }
+
+    /**
+     * Opens the same result dialog for a customer picked elsewhere (e.g. the Clients page), on their past trips.
+     */
+    #[On('show-customer-travel-history')]
+    public function showCustomerTravelHistory(int $customerId): void
+    {
+        $this->openCustomerDialog($customerId, 'past');
+    }
+
+    private function openCustomerDialog(int $customerId, string $resultTab): void
+    {
+        $this->refreshBookingRows();
         $this->foundGroupId = null;
-        $this->foundCustomerId = $customer->id;
-        $this->activeResultTab = 'reservations';
+        $this->foundCustomerId = $customerId;
+        $this->activeResultTab = $resultTab;
         $this->resetFlashMessages();
         $this->showResultDialog = true;
     }

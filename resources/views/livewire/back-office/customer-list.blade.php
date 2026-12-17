@@ -13,9 +13,14 @@
             </flux:text>
         </div>
 
-        <flux:button variant="primary" icon="plus" wire:click="openCreateCustomer">
-            Ajouter un client
-        </flux:button>
+        <div class="flex items-center gap-2">
+            <flux:button icon="adjustments-horizontal" wire:click="openAdvancedSearch">
+                Recherche avancée
+            </flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="openCreateCustomer">
+                Ajouter un client
+            </flux:button>
+        </div>
     </div>
 
     <x-flash-toasts />
@@ -49,7 +54,30 @@
         </flux:select>
     </div>
 
+    @if ($appliedCriteria !== [])
+        <flux:callout icon="funnel" class="mt-4">
+            <flux:callout.heading>Recherche avancée</flux:callout.heading>
+            <flux:callout.text>
+                Clients
+                @foreach ($this->appliedCriteriaSentences() as $criterionSentence)
+                    <span class="font-medium">{{ $criterionSentence }}</span>@if (! $loop->last) <span class="text-zinc-400">·</span> @endif
+                @endforeach
+            </flux:callout.text>
+            <x-slot name="actions">
+                <flux:button size="sm" wire:click="openAdvancedSearch">Modifier</flux:button>
+                <flux:button size="sm" variant="ghost" wire:click="clearAdvancedSearch">Effacer</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
+
     <flux:separator class="my-6" variant="subtle" />
+
+    @if ($this->hasSearchOrFilter() && $this->customers->total() > 0)
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <flux:text>{{ $this->customers->total() }} client(s) trouvé(s)</flux:text>
+            <flux:button size="sm" icon="tag" wire:click="openBulkTagsModal">Étiqueter les résultats</flux:button>
+        </div>
+    @endif
 
     @if ($this->customers->isEmpty())
         <flux:callout icon="information-circle">
@@ -94,6 +122,9 @@
                             <flux:table.cell>{{ $customer->created_at?->locale('fr')->translatedFormat('d M Y H:i') ?? '—' }}</flux:table.cell>
                             <flux:table.cell>
                                 <div class="flex items-center justify-end gap-2">
+                                    <flux:tooltip content="Historique des voyages">
+                                        <flux:button size="sm" variant="ghost" icon="clock" aria-label="Historique des voyages" wire:click="$dispatchTo('back-office.global-search', 'show-customer-travel-history', { customerId: {{ $customer->id }} })" />
+                                    </flux:tooltip>
                                     <x-back-office.edit-button
                                         wire:click="openEditCustomer({{ $customer->id }})"
                                         label="Modifier le client"
@@ -114,6 +145,104 @@
             {{ $this->customers->links() }}
         </div>
     @endif
+
+    {{-- Recherche avancée --}}
+    <flux:modal wire:model.self="showAdvancedSearchModal" wire:key="advanced-search-modal" class="w-full max-w-3xl">
+        <form wire:submit="applyAdvancedSearch" class="space-y-6">
+            <div>
+                <flux:heading size="lg">Recherche avancée de clients</flux:heading>
+                <flux:text class="mt-1">Trouver les clients… Les critères s'enchaînent de haut en bas : « A OU B ET C » signifie « (A OU B) ET C ».</flux:text>
+            </div>
+
+            <div class="space-y-3">
+                @foreach ($draftCriteria as $criterionIndex => $criterion)
+                    <div wire:key="criterion-{{ $criterionIndex }}-{{ $criterion['type'] }}" class="space-y-2">
+                        @if ($criterionIndex > 0)
+                            <flux:radio.group wire:model="draftCriteria.{{ $criterionIndex }}.connector" variant="segmented" size="sm" class="w-fit">
+                                <flux:radio value="and" label="ET" />
+                                <flux:radio value="or" label="OU" />
+                            </flux:radio.group>
+                        @endif
+
+                        <div class="flex flex-wrap items-start gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                            <div class="w-full sm:w-56">
+                                <flux:select wire:model.live="draftCriteria.{{ $criterionIndex }}.type" aria-label="Critère">
+                                    @foreach ($this->criterionTypeLabels() as $typeKey => $typeLabel)
+                                        <flux:select.option value="{{ $typeKey }}">{{ $typeLabel }}</flux:select.option>
+                                    @endforeach
+                                </flux:select>
+                            </div>
+
+                            @php($criterionType = $criterion['type'])
+                            @if (in_array($criterionType, ['email', 'category', 'tag', 'trips'], true))
+                                <div class="w-full sm:w-48">
+                                    <flux:select wire:model.live="draftCriteria.{{ $criterionIndex }}.operator" aria-label="Opérateur">
+                                        @foreach ($this->operatorLabelsFor($criterionType) as $operatorKey => $operatorLabel)
+                                            <flux:select.option value="{{ $operatorKey }}">{{ $operatorLabel }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                </div>
+                            @endif
+
+                            @php($operator = $criterion['operator'])
+                            <div class="min-w-0 flex-1 basis-48 space-y-2">
+                                @if (in_array($criterionType, ['name', 'phone'], true) || ($criterionType === 'email' && $operator === 'like'))
+                                    <flux:input wire:model="draftCriteria.{{ $criterionIndex }}.value" placeholder="{{ $criterionType === 'name' ? 'Ex. : awa ndiaye' : 'Texte à chercher' }}" />
+                                @elseif ($criterionType === 'gender')
+                                    <flux:select wire:model="draftCriteria.{{ $criterionIndex }}.value">
+                                        <flux:select.option value="M">Un homme</flux:select.option>
+                                        <flux:select.option value="F">Une femme</flux:select.option>
+                                    </flux:select>
+                                @elseif ($criterionType === 'category' && $operator !== 'none')
+                                    <flux:select wire:model="draftCriteria.{{ $criterionIndex }}.value" placeholder="Choisir une catégorie">
+                                        @foreach ($this->categoryOptions as $categoryId => $categoryName)
+                                            <flux:select.option value="{{ $categoryId }}">{{ $categoryName }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                @elseif ($criterionType === 'tag' && in_array($operator, ['has', 'has_not'], true))
+                                    <flux:select wire:model="draftCriteria.{{ $criterionIndex }}.value" placeholder="Choisir une étiquette">
+                                        @foreach ($this->tagOptions as $tagOption)
+                                            <flux:select.option value="{{ $tagOption['id'] }}">{{ $tagOption['name'] }}</flux:select.option>
+                                        @endforeach
+                                    </flux:select>
+                                @elseif ($criterionType === 'trips')
+                                    <div class="flex items-center gap-2">
+                                        <flux:input type="number" min="0" max="1000" wire:model="draftCriteria.{{ $criterionIndex }}.value" class="w-24" placeholder="Nombre" />
+                                        <span class="text-sm text-zinc-500">voyages</span>
+                                    </div>
+                                @endif
+
+                                @if (in_array($criterionType, ['trips', 'created_period', 'travel_period'], true))
+                                    <div class="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+                                        <span>{{ $criterionType === 'trips' ? 'Sur la période (facultatif) du' : 'Du' }}</span>
+                                        <flux:input type="date" wire:model="draftCriteria.{{ $criterionIndex }}.startDate" class="w-40" aria-label="Début de période" />
+                                        <span>au</span>
+                                        <flux:input type="date" wire:model="draftCriteria.{{ $criterionIndex }}.endDate" class="w-40" aria-label="Fin de période" />
+                                    </div>
+                                @endif
+
+                                <flux:error name="draftCriteria.{{ $criterionIndex }}.value" />
+                            </div>
+
+                            <flux:button type="button" size="sm" variant="ghost" icon="trash" aria-label="Retirer ce critère" wire:click="removeCriterion({{ $criterionIndex }})" />
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            @if (count($draftCriteria) < \App\Livewire\BackOffice\CustomerList::MAXIMUM_CRITERIA)
+                <flux:button type="button" size="sm" icon="plus" wire:click="addCriterion">Ajouter un critère</flux:button>
+            @endif
+
+            <div class="flex justify-between gap-2">
+                <flux:button type="button" variant="ghost" wire:click="clearAdvancedSearch">Réinitialiser</flux:button>
+                <div class="flex gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="closeAdvancedSearch">Annuler</flux:button>
+                    <flux:button type="submit" variant="primary" icon="magnifying-glass">Rechercher</flux:button>
+                </div>
+            </div>
+        </form>
+    </flux:modal>
 
     {{-- Créer / modifier un client --}}
     <flux:modal wire:model.self="showCustomerModal" wire:key="customer-modal" class="w-full max-w-xl">
@@ -183,6 +312,45 @@
     </flux:modal>
 
     {{-- Étiquettes d'un client --}}
+    <flux:modal wire:model.self="showBulkTagsModal" wire:key="bulk-tags-modal" class="w-full max-w-md">
+        <form wire:submit="attachTagsToSearchResults" class="space-y-6">
+            <div>
+                <flux:heading size="lg">Étiqueter les résultats</flux:heading>
+                <flux:text class="mt-1">
+                    Les étiquettes choisies seront ajoutées aux {{ $showBulkTagsModal ? $this->customers->total() : 0 }} client(s) trouvé(s), toutes pages confondues. Les étiquettes déjà présentes sont conservées.
+                </flux:text>
+            </div>
+
+            @if (count($this->tagOptions) === 0)
+                <flux:callout icon="information-circle">
+                    <flux:callout.text>
+                        Aucune étiquette n'existe encore.
+                        <flux:link :href="route('back-office.customer-tags.index')" wire:navigate>Créer une étiquette</flux:link>
+                    </flux:callout.text>
+                </flux:callout>
+            @else
+                <flux:checkbox.group wire:model="bulkTagIds" class="space-y-3">
+                    @foreach ($this->tagOptions as $tagOption)
+                        <div class="flex items-center gap-3" wire:key="bulk-tag-option-{{ $tagOption['id'] }}">
+                            <flux:checkbox value="{{ $tagOption['id'] }}" id="bulk-tag-option-{{ $tagOption['id'] }}" :aria-label="$tagOption['name']" />
+                            <label for="bulk-tag-option-{{ $tagOption['id'] }}" class="cursor-pointer">
+                                <x-back-office.customer-tag-badge :color="$tagOption['color']">{{ $tagOption['name'] }}</x-back-office.customer-tag-badge>
+                            </label>
+                        </div>
+                    @endforeach
+                </flux:checkbox.group>
+                <flux:error name="bulkTagIds" />
+            @endif
+
+            <div class="flex items-center justify-end gap-2">
+                <flux:button variant="ghost" wire:click="closeBulkTagsModal">Annuler</flux:button>
+                <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="attachTagsToSearchResults" :disabled="count($this->tagOptions) === 0">
+                    Ajouter les étiquettes
+                </flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
     <flux:modal wire:model.self="showTagsModal" wire:key="customer-tags-modal" class="w-full max-w-md">
         <form wire:submit="saveCustomerTags" class="space-y-6">
             <div>

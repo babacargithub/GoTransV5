@@ -11,6 +11,7 @@ use App\Services\ScreenshotBatchService;
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -116,6 +117,17 @@ class ScreenshotBatchTest extends TestCase
             ->assertDontSee('Lot d\'un collègue');
     }
 
+    public function test_the_list_offers_the_zip_download_only_for_batches_that_have_images(): void
+    {
+        $fieldAgent = User::factory()->create();
+        $batchWithImages = ScreenshotBatch::factory()->create(['user_id' => $fieldAgent->id, 'file_count' => 3]);
+        $emptyBatch = ScreenshotBatch::factory()->create(['user_id' => $fieldAgent->id, 'file_count' => 0]);
+
+        Livewire::actingAs($fieldAgent)->test(ScreenshotBatchList::class)
+            ->assertSeeHtml(route('back-office.screenshot-batches.download', $batchWithImages->uuid))
+            ->assertDontSeeHtml(route('back-office.screenshot-batches.download', $emptyBatch->uuid));
+    }
+
     public function test_a_full_access_user_sees_opens_and_downloads_the_batches_of_every_agent(): void
     {
         $fullAccessUser = $this->createUserWithFullAccess();
@@ -192,5 +204,37 @@ class ScreenshotBatchTest extends TestCase
         $this->actingAs($otherAgent)
             ->get(route('back-office.screenshot-batches.image', [$batch->uuid, $storedFileName]))
             ->assertNotFound();
+    }
+
+    public function test_the_export_command_puts_each_batch_with_images_in_its_own_folder(): void
+    {
+        $this->travelTo('2026-03-05 14:30:00');
+        ScreenshotBatch::query()->delete();
+        $screenshotBatchService = app(ScreenshotBatchService::class);
+
+        foreach (['Groupe Droit', 'Groupe Droit'] as $note) {
+            $batch = ScreenshotBatch::factory()->create(['note' => $note]);
+            $screenshotBatchService->addImagesToBatch($batch, [UploadedFile::fake()->image('a.png')]);
+        }
+        ScreenshotBatch::factory()->create(['note' => 'Lot vide']);
+
+        $zipFilePath = storage_path('app/screenshot-batches-2026-03-05_143000.zip');
+
+        try {
+            $this->artisan('screenshot-batches:export')
+                ->expectsOutputToContain('Exported 2 image(s) from 2 batch(es)')
+                ->assertSuccessful();
+
+            $zipArchive = new ZipArchive;
+            $this->assertTrue($zipArchive->open($zipFilePath));
+            $this->assertSame(
+                ['groupe-droit_05-03-2026_14h30/capture-001.png', 'groupe-droit_05-03-2026_14h30_2/capture-001.png'],
+                [$zipArchive->getNameIndex(0), $zipArchive->getNameIndex(1)],
+            );
+            $this->assertSame(ZipArchive::CM_STORE, $zipArchive->statIndex(0)['comp_method']);
+            $zipArchive->close();
+        } finally {
+            File::delete($zipFilePath);
+        }
     }
 }

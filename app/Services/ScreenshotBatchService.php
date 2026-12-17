@@ -101,7 +101,7 @@ class ScreenshotBatchService
         foreach ($this->imageFileNames($batch) as $imageNumber => $imageFileName) {
             $zipArchive->addFile(
                 $disk->path($this->imagePath($batch, $imageFileName)),
-                sprintf('capture-%03d.%s', $imageNumber + 1, pathinfo($imageFileName, PATHINFO_EXTENSION)),
+                $this->zipEntryName($imageNumber, $imageFileName),
             );
         }
 
@@ -110,9 +110,68 @@ class ScreenshotBatchService
         return $zipFilePath;
     }
 
+    /**
+     * Writes one zip holding every batch that has images, each batch in its own folder named after its note and
+     * submission date. Images are stored uncompressed: screenshots are already compressed.
+     *
+     * @return array{batchCount: int, imageCount: int} nothing is written when imageCount is 0
+     *
+     * @throws RuntimeException when the zip cannot be written
+     */
+    public function exportAllBatchesToZip(string $zipFilePath): array
+    {
+        $disk = Storage::disk(self::DISK);
+        $zipArchive = new ZipArchive;
+
+        if ($zipArchive->open($zipFilePath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Impossible de créer le fichier zip.');
+        }
+
+        $usedFolderNames = [];
+        $batchCount = 0;
+        $imageCount = 0;
+
+        foreach (ScreenshotBatch::query()->where('file_count', '>', 0)->lazyById() as $batch) {
+            $imageFileNames = $this->imageFileNames($batch);
+
+            if ($imageFileNames === []) {
+                continue;
+            }
+
+            $baseFolderName = (Str::slug($batch->note ?? '') ?: 'sans-nom').'_'.$batch->created_at->format('d-m-Y_H\hi');
+            $folderName = $baseFolderName;
+
+            for ($duplicateNumber = 2; isset($usedFolderNames[$folderName]); $duplicateNumber++) {
+                $folderName = $baseFolderName.'_'.$duplicateNumber;
+            }
+
+            $usedFolderNames[$folderName] = true;
+
+            foreach ($imageFileNames as $imageIndex => $imageFileName) {
+                $entryName = $folderName.'/'.$this->zipEntryName($imageIndex, $imageFileName);
+                $zipArchive->addFile($disk->path($this->imagePath($batch, $imageFileName)), $entryName);
+                $zipArchive->setCompressionName($entryName, ZipArchive::CM_STORE);
+                $imageCount++;
+            }
+
+            $batchCount++;
+        }
+
+        if (! $zipArchive->close()) {
+            throw new RuntimeException('Impossible d\'écrire le fichier zip (espace disque ?).');
+        }
+
+        return ['batchCount' => $batchCount, 'imageCount' => $imageCount];
+    }
+
     public function imagePath(ScreenshotBatch $batch, string $fileName): string
     {
         return $this->folderOf($batch).'/'.basename($fileName);
+    }
+
+    private function zipEntryName(int $imageIndex, string $imageFileName): string
+    {
+        return sprintf('capture-%03d.%s', $imageIndex + 1, pathinfo($imageFileName, PATHINFO_EXTENSION));
     }
 
     private function folderOf(ScreenshotBatch $batch): string

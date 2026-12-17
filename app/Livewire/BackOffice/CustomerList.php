@@ -3,12 +3,15 @@
 namespace App\Livewire\BackOffice;
 
 use App\Enums\PermissionName;
+use App\Livewire\BackOffice\Concerns\ManagesCustomerAdvancedSearch;
 use App\Models\Customer;
 use App\Models\CustomerCategory;
 use App\Models\CustomerTag;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -27,6 +30,7 @@ use Livewire\WithPagination;
 #[Layout('components.layouts.back-office')]
 class CustomerList extends Component
 {
+    use ManagesCustomerAdvancedSearch;
     use WithPagination;
 
     private const CUSTOMERS_PER_PAGE = 25;
@@ -68,6 +72,11 @@ class CustomerList extends Component
 
     /** @var array<int, string> Ids (as strings, from the checkbox group) of the tags to attach. */
     public array $selectedTagIds = [];
+
+    public bool $showBulkTagsModal = false;
+
+    /** @var array<int, string> Ids of the tags to add to every customer of the search results. */
+    public array $bulkTagIds = [];
 
     public function mount(): void
     {
@@ -126,13 +135,26 @@ class CustomerList extends Component
     #[Computed]
     public function customers(): LengthAwarePaginator
     {
-        $searchTerm = trim($this->searchQuery);
-        // A search looks through every customer in the database, not only the month being browsed.
-        $monthStart = $searchTerm === '' ? $this->selectedMonthStart() : null;
-
-        return Customer::query()
+        return $this->matchingCustomersQuery()
             ->with(['category:id,name,abrv', 'tags:id,name,color'])
             ->withCount('bookings')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(self::CUSTOMERS_PER_PAGE);
+    }
+
+    /**
+     * Every customer matching the current search and filters, across all pages.
+     *
+     * @return Builder<Customer>
+     */
+    private function matchingCustomersQuery(): Builder
+    {
+        $searchTerm = trim($this->searchQuery);
+        // A search (simple or advanced) looks through every customer in the database, not only the month being browsed.
+        $monthStart = $searchTerm === '' && $this->appliedCriteria === [] ? $this->selectedMonthStart() : null;
+
+        return Customer::query()
             ->when($monthStart, fn ($query) => $query->whereBetween('created_at', [$monthStart, $monthStart->copy()->endOfMonth()]))
             ->when($searchTerm !== '', function ($query) use ($searchTerm) {
                 $escapedTerm = addcslashes($searchTerm, '%_\\');
@@ -144,11 +166,83 @@ class CustomerList extends Component
                         ->orWhere('email', 'like', "%{$escapedTerm}%");
                 });
             })
+            ->when($this->appliedCriteria !== [], fn ($query) => $this->constrainByAppliedCriteria($query))
             ->when($this->categoryFilterId, fn ($query, $categoryId) => $query->where('customer_category_id', $categoryId))
-            ->when($this->tagFilterId, fn ($query, $tagId) => $query->whereHas('tags', fn ($tagQuery) => $tagQuery->whereKey($tagId)))
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(self::CUSTOMERS_PER_PAGE);
+            ->when($this->tagFilterId, fn ($query, $tagId) => $query->whereHas('tags', fn ($tagQuery) => $tagQuery->whereKey($tagId)));
+    }
+
+    /**
+     * Bulk tagging is only offered on search results, never on the plain list of customers.
+     */
+    public function hasSearchOrFilter(): bool
+    {
+        return trim($this->searchQuery) !== ''
+            || $this->appliedCriteria !== []
+            || $this->categoryFilterId !== null
+            || $this->tagFilterId !== null;
+    }
+
+    public function openBulkTagsModal(): void
+    {
+        $this->bulkTagIds = [];
+        $this->resetValidation();
+        $this->showBulkTagsModal = true;
+    }
+
+    public function closeBulkTagsModal(): void
+    {
+        $this->showBulkTagsModal = false;
+        $this->bulkTagIds = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * Add the ticked tags to every customer of the search results, keeping the tags they already have.
+     */
+    public function attachTagsToSearchResults(): void
+    {
+        if (! PermissionName::UpdateCustomerInfo->allowedForCurrentUser()) {
+            session()->flash('error', "Vous n'avez pas la permission de modifier les étiquettes des clients.");
+            $this->closeBulkTagsModal();
+
+            return;
+        }
+
+        if (! $this->hasSearchOrFilter()) {
+            $this->closeBulkTagsModal();
+
+            return;
+        }
+
+        $tagIds = CustomerTag::query()->whereIn('id', array_map('intval', $this->bulkTagIds))->pluck('id');
+
+        if ($tagIds->isEmpty()) {
+            $this->addError('bulkTagIds', 'Choisissez au moins une étiquette.');
+
+            return;
+        }
+
+        // Ids are read once before writing: tagging can change what a tag criterion matches.
+        $customerIds = $this->matchingCustomersQuery()->pluck('customers.id');
+
+        DB::transaction(function () use ($customerIds, $tagIds): void {
+            $attachedAt = now();
+
+            foreach ($customerIds->chunk(500) as $customerIdsChunk) {
+                DB::table('customer_customer_tag')->insertOrIgnore(
+                    $customerIdsChunk->crossJoin($tagIds)->map(fn (array $pair): array => [
+                        'customer_id' => $pair[0],
+                        'customer_tag_id' => $pair[1],
+                        'created_at' => $attachedAt,
+                        'updated_at' => $attachedAt,
+                    ])->all(),
+                );
+            }
+        });
+
+        unset($this->customers);
+        $this->closeBulkTagsModal();
+        session()->flash('status', $tagIds->count().' étiquette(s) ajoutée(s) à '.$customerIds->count().' client(s).');
     }
 
     /**

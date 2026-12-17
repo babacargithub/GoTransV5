@@ -232,4 +232,17 @@ class GlobalSearchTest extends TestCase
             ->assertOk()
             ->assertSeeLivewire(GlobalSearch::class);
     }
+
+    public function test_the_travel_history_of_a_customer_picked_elsewhere_opens_in_the_same_dialog(): void
+    {
+        $customer = Customer::factory()->create(['nom' => 'Historiquezz']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(GlobalSearch::class)
+            ->dispatch('show-customer-travel-history', customerId: $customer->id)
+            ->assertSet('showResultDialog', true)
+            ->assertSet('foundCustomerId', $customer->id)
+            ->assertSet('activeResultTab', 'past')
+            ->assertSee($customer->phone_number);
+    }
 }
