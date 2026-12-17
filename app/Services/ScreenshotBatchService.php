@@ -22,6 +22,10 @@ class ScreenshotBatchService
 
     public const MAXIMUM_IMAGES_PER_BATCH = 200;
 
+    public const MAXIMUM_BATCHES_PER_DOWNLOAD = 100;
+
+    public const MAXIMUM_IMAGES_PER_DOWNLOAD = 1000;
+
     public function createBatch(User $submittingUser, ?string $note): ScreenshotBatch
     {
         return ScreenshotBatch::create([
@@ -111,14 +115,15 @@ class ScreenshotBatchService
     }
 
     /**
-     * Writes one zip holding every batch that has images, each batch in its own folder named after its note and
+     * Writes one zip holding the given batches, each batch with images in its own folder named after its note and
      * submission date. Images are stored uncompressed: screenshots are already compressed.
      *
+     * @param  iterable<ScreenshotBatch>  $batches
      * @return array{batchCount: int, imageCount: int} nothing is written when imageCount is 0
      *
      * @throws RuntimeException when the zip cannot be written
      */
-    public function exportAllBatchesToZip(string $zipFilePath): array
+    public function exportBatchesToZip(iterable $batches, string $zipFilePath): array
     {
         $disk = Storage::disk(self::DISK);
         $zipArchive = new ZipArchive;
@@ -131,7 +136,7 @@ class ScreenshotBatchService
         $batchCount = 0;
         $imageCount = 0;
 
-        foreach (ScreenshotBatch::query()->where('file_count', '>', 0)->lazyById() as $batch) {
+        foreach ($batches as $batch) {
             $imageFileNames = $this->imageFileNames($batch);
 
             if ($imageFileNames === []) {

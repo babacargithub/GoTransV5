@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\ScreenshotBatch;
 use App\Services\ScreenshotBatchService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -15,7 +16,10 @@ class ExportScreenshotBatches extends Command
     {
         $zipFilePath = storage_path('app/screenshot-batches-'.now()->format('Y-m-d_His').'.zip');
 
-        $exportedCounts = $screenshotBatchService->exportAllBatchesToZip($zipFilePath);
+        $exportedCounts = $screenshotBatchService->exportBatchesToZip(
+            ScreenshotBatch::query()->where('file_count', '>', 0)->lazyById(),
+            $zipFilePath,
+        );
 
         if ($exportedCounts['imageCount'] === 0) {
             $this->warn('No images to export.');

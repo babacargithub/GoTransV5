@@ -151,16 +151,43 @@
 
     <flux:heading size="lg" level="2" class="mt-8">{{ $userSeesAllBatches ? 'Tous les envois' : 'Mes envois' }}</flux:heading>
 
+    @if ($selectedBatchUuids !== [])
+        @php($selectionIsTooLarge = $selectedImageCount > $maximumImagesPerDownload || count($selectedBatchUuids) > $maximumBatchesPerDownload)
+        <div class="sticky top-16 z-10 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900">
+            <div>
+                <flux:text>{{ count($selectedBatchUuids) }} envoi(s) sélectionné(s) · {{ $selectedImageCount }} image(s)</flux:text>
+                @if ($selectionIsTooLarge)
+                    <p class="text-sm text-red-600 dark:text-red-400" role="alert">Maximum {{ $maximumBatchesPerDownload }} envois et {{ $maximumImagesPerDownload }} images par téléchargement.</p>
+                @endif
+            </div>
+            <div class="flex items-center gap-2">
+                <flux:button size="sm" variant="ghost" wire:click="clearSelection">Annuler</flux:button>
+                @unless ($selectionIsTooLarge)
+                    {{-- The selection is cleared once the browser has started the download. --}}
+                    <flux:button size="sm" variant="primary" icon="arrow-down-tray" :href="route('back-office.screenshot-batches.download-selection', ['batches' => $selectedBatchUuids])" x-on:click="setTimeout(() => $wire.clearSelection(), 500)">Télécharger la sélection</flux:button>
+                @endunless
+            </div>
+        </div>
+    @endif
+
     <div class="mt-3 space-y-3">
         @forelse ($batches as $batch)
             <div
                 wire:key="screenshot-batch-{{ $batch->id }}"
                 class="flex items-center gap-3 rounded-xl border border-zinc-200 pr-4 dark:border-zinc-700"
             >
+                <input
+                    type="checkbox"
+                    wire:model.live="selectedBatchUuids"
+                    value="{{ $batch->uuid }}"
+                    aria-label="Sélectionner {{ $batch->note ?? 'Sans nom' }}"
+                    class="ml-4 size-5 shrink-0 rounded border-zinc-300 disabled:opacity-30 dark:border-zinc-600"
+                    @disabled($batch->file_count === 0)
+                >
                 <a
                     href="{{ route('back-office.screenshot-batches.show', $batch->uuid) }}"
                     wire:navigate
-                    class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-l-xl p-4 text-zinc-900 hover:bg-zinc-50 dark:text-white dark:hover:bg-zinc-800"
+                    class="flex min-w-0 flex-1 items-center justify-between gap-3 py-4 pr-2 text-zinc-900 hover:bg-zinc-50 dark:text-white dark:hover:bg-zinc-800"
                 >
                     <div class="min-w-0">
                         <div class="truncate font-medium">{{ $batch->note ?? 'Sans nom' }}</div>
