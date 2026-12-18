@@ -16,8 +16,10 @@ use App\Models\Ticket;
 use App\Models\TicketPayment;
 use App\Models\User;
 use App\Services\AmbassadorEarningService;
+use App\Services\FreeTicketService;
 use App\Services\NotificationService;
 use DB;
+use DomainException;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -83,6 +85,11 @@ class BookingManager
     public function saveTicketPayementForOnlineUsers(Booking $booking, LoggerInterface $logger, $paymentMethod =
     null, array $data = []): void
     {
+        if ($booking->ticket?->payment_method === FreeTicketService::PAYMENT_METHOD) {
+            app(FreeTicketService::class)->alertSupervisorIfPaidForFreeTicket($booking, $paymentMethod);
+
+            return;
+        }
 
         try {
             $transactionSuccess = DB::transaction(function () use ($booking, $paymentMethod, $logger, $data) {
@@ -126,7 +133,7 @@ class BookingManager
             if ($transactionSuccess) {
                 $this->notificationService->notifyCustomerOfTicketPayment($booking, true);
                 $bookingManager = app(BookingManager::class);
-                $bookingManager->checkIfBusIsFullAndNotifyManagerIfYes($booking);
+                $bookingManager->closeBusIfFull($booking);
             }
         } catch (Exception $e) {
             $logger->error($e->getMessage().' --'.$e->getTraceAsString());
@@ -145,6 +152,10 @@ class BookingManager
      */
     public function saveTicketPaymentMultipleBooking(Depart $depart, ?Bus $bus, Collection $bookings, LoggerInterface $logger, string $payment_method, array $data): JsonResponse
     {
+        foreach ($bookings as $booking) {
+            app(FreeTicketService::class)->alertSupervisorIfPaidForFreeTicket($booking, $payment_method);
+        }
+
         try {
             $notifiedBookings = collect();
 
@@ -188,7 +199,7 @@ class BookingManager
                 $bookingManager = app(BookingManager::class);
                 // Check every distinct bus involved (outbound and return legs can use different buses).
                 foreach ($bookings->unique('bus_id') as $bookingOnBus) {
-                    $bookingManager->checkIfBusIsFullAndNotifyManagerIfYes($bookingOnBus);
+                    $bookingManager->closeBusIfFull($bookingOnBus);
                 }
             }
 
@@ -353,6 +364,12 @@ class BookingManager
         }
 
         DB::transaction(function () use ($cancelledBooking, $bus): void {
+            try {
+                app(FreeTicketService::class)->spendAgainForRestoredBooking($cancelledBooking);
+            } catch (DomainException $exception) {
+                throw new UnprocessableEntityHttpException($exception->getMessage());
+            }
+
             $seatToBook = $bus->getOneAvailableSeat();
             $seatToBook->book();
             $seatToBook->save();
@@ -445,23 +462,16 @@ class BookingManager
         }
     }
 
-    public function checkIfBusIsFullAndNotifyManagerIfYes(Booking $booking): void
+    /**
+     * Closes a bus whose last seat was just sold. The "one seat left" SMS is BookingObserver's job.
+     */
+    public function closeBusIfFull(Booking $booking): void
     {
-        $bookings_count = $booking->bus->bookings()
-            ->whereHas('ticket')
-            ->count();
-        if (($booking->bus->seats_count - 1) == $bookings_count) {
-            $this->notificationService->notifyManagerOfBusEvent(
-                'Le bus '.$booking->bus->name.' depart '.$booking->depart->name.' est arrivé à '.$bookings_count
-            );
-        } else {
-            if ($bookings_count == $booking->bus->seats_count) {
-                if (! $booking->bus->isClosed()) {
-                    $booking->bus->close();
-                    $booking->bus->save();
-                }
-            }
-        }
+        $numberOfTicketsSold = $booking->bus->bookings()->whereHas('ticket')->count();
 
+        if ($numberOfTicketsSold >= $booking->bus->nombre_place && ! $booking->bus->isClosed()) {
+            $booking->bus->close();
+            $booking->bus->save();
+        }
     }
 }

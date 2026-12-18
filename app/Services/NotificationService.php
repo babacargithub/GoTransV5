@@ -22,14 +22,14 @@ use Illuminate\Support\Collection;
  */
 class NotificationService
 {
-    // Operations manager: bus-full/bus-closed alerts, unassignable group bookings.
+    // Operations manager: one-seat-left alerts, unassignable group bookings.
     private const OPERATIONS_MANAGER_PHONE = '773300853';
+
+    // Dispatch: also receives the one-seat-left alert, along with the operations manager.
+    private const BUS_DISPATCH_PHONE = '771273535';
 
     // GP/Yobuma terminal staff: new GP ticket purchases, unassignable group bookings.
     private const GP_TEAM_PHONE = '771273535';
-
-    // Dispatch: near-full-bus heads-up sent as bookings come in (distinct from the manager number above).
-    private const BUS_DISPATCH_PHONE = '771273535';
 
     // Brand a customer sees in SMS: GP bookings (Global Transports) vs every other customer, students included.
     private const GP_BRAND_NAME = 'Global Transports';
@@ -48,6 +48,11 @@ class NotificationService
         return $this->isGpBooking($booking) ? self::GP_BRAND_NAME : self::STUDENT_BRAND_NAME;
     }
 
+    private function isFreeTicketBooking(Booking $booking): bool
+    {
+        return $booking->ticket?->payment_method === FreeTicketService::PAYMENT_METHOD;
+    }
+
     /**
      * Notifies a customer that a single booking's ticket payment succeeded.
      */
@@ -62,10 +67,13 @@ class NotificationService
             ->getBusAgentDefaultNumber();
         $contactAgent = $booking->bus->resolveAgentContactNumber($defaultContactAgent);
         $brandName = $this->brandNameFor($booking);
-        $notificationMessageForOnlineUsers = "Vous avez acheté un ticket sur $brandName pour le départ $departName. RV: ".$schedule.",
+        $ticketLabel = $this->isFreeTicketBooking($booking) ? 'Ticket gratuit' : 'Vous avez acheté un ticket';
+        $notificationMessageForOnlineUsers = "$ticketLabel sur $brandName pour le départ $departName. RV: ".$schedule.",
          \nBus: ".$booking->bus->name.','.
             "\nContact du convoyeur qui sera dans le bus: ".$contactAgent;
-        $notificationMessage = "Votre  ticket est enregistré sur $brandName pour $departName, paiement reçu. ".$booking->bus->name.','.
+        $registeredTicketLabel = $this->isFreeTicketBooking($booking) ? 'Ticket gratuit enregistré' : 'Votre  ticket est enregistré';
+        $paymentLabel = $this->isFreeTicketBooking($booking) ? '' : ', paiement reçu';
+        $notificationMessage = "$registeredTicketLabel sur $brandName pour $departName$paymentLabel. ".$booking->bus->name.','.
             $seatNumber.'
             RV '.$schedule.',
             Contact convoyeur du bus: '.$contactAgent;
@@ -258,10 +266,13 @@ class NotificationService
                 })
                 ->implode(' | ');
 
-            $message = 'Achat de ticket aller-retour réussi sur '.$this->brandNameFor($firstBooking).'. '.$legsDescription.'.';
+            $roundTripLabel = $bookingsForPassenger->every(fn (Booking $booking) => $this->isFreeTicketBooking($booking))
+                ? 'Ticket gratuit aller-retour' : 'Achat de ticket aller-retour réussi';
+            $message = $roundTripLabel.' sur '.$this->brandNameFor($firstBooking).'. '.$legsDescription.'.';
         } else {
             $agentNumber = $firstBooking->bus->resolveAgentContactNumber($defaultAgentNumber);
-            $message = 'Achat de ticket réussi sur '.$this->brandNameFor($firstBooking).'. Date voyage '
+            $singleLabel = $this->isFreeTicketBooking($firstBooking) ? 'Ticket gratuit' : 'Achat de ticket réussi';
+            $message = $singleLabel.' sur '.$this->brandNameFor($firstBooking).'. Date voyage '
                 .$firstBooking->depart->name
                 .' RV '.$firstBooking->formatted_schedule
                 .' A '.$firstBooking->point_dep->arret_bus.'. '
@@ -360,10 +371,11 @@ class NotificationService
     }
 
     /**
-     * Heads-up to dispatch that a bus is one seat away from full.
+     * A bus is one seat away from full: tells both the operations manager and dispatch.
      */
-    public function notifyDispatchOfBusAlmostFull(string $message): void
+    public function notifyOneSeatLeft(string $message): void
     {
+        $this->smsSender->sendSms(self::OPERATIONS_MANAGER_PHONE, $message);
         $this->smsSender->sendSms(self::BUS_DISPATCH_PHONE, $message);
     }
 }

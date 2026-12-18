@@ -28,6 +28,7 @@ class BookingResource extends JsonResource
             'rendezVousPoint' => $this->point_dep->arretBus,
             'ticketSoldBy' => $this->ticket?->soldBy,
             'paymentMethod' => $this->ticket?->payment_method,
+            'hasDiscount' => $this->ticket?->discountRecord !== null,
             'isPassed' => $this->depart->isPassed(),
             'busName' => $this->bus?->name,
             'departLabel' => $this->depart?->identifier(with_trajet_prefix: true),

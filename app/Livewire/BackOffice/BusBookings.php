@@ -2,12 +2,16 @@
 
 namespace App\Livewire\BackOffice;
 
+use App\Enums\PermissionName;
 use App\Http\Controllers\BookingController;
 use App\Http\Resources\BookingResource;
 use App\Livewire\BackOffice\Concerns\ManagesBookingActions;
+use App\Manager\TicketManager;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\TicketPayment;
+use App\Services\FreeTicketService;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +62,14 @@ class BusBookings extends Component
      */
     public array $proofScreenshots = [];
 
+    public string $freeTicketReason = '';
+
+    public bool $isSellingAtDiscountedPrice = false;
+
+    public ?int $discountedTicketPrice = null;
+
+    public string $discountReason = '';
+
     public function mount(Bus $bus): void
     {
         $this->bus = $bus;
@@ -78,7 +90,7 @@ class BusBookings extends Component
             ->with([
                 'customer.tags',
                 'seat.seat',
-                'ticket',
+                'ticket.discountRecord',
                 'point_dep',
                 'destination',
                 'depart.trajet',
@@ -140,6 +152,10 @@ class BusBookings extends Component
         $this->providerTransactionId = '';
         $this->proofNote = '';
         $this->proofScreenshots = [];
+        $this->freeTicketReason = '';
+        $this->isSellingAtDiscountedPrice = false;
+        $this->discountedTicketPrice = null;
+        $this->discountReason = '';
         $this->showPaymentMethodModal = true;
     }
 
@@ -161,6 +177,12 @@ class BusBookings extends Component
     {
         $this->resetFlashMessages();
 
+        if ($this->paymentMethodChoice === FreeTicketService::PAYMENT_METHOD) {
+            $this->offerFreeTicket();
+
+            return;
+        }
+
         $isProviderPayment = in_array($this->paymentMethodChoice, [self::PAYMENT_METHOD_WAVE, self::PAYMENT_METHOD_ORANGE_MONEY], true);
 
         $this->validate([
@@ -169,7 +191,11 @@ class BusBookings extends Component
             'proofNote' => ['nullable', 'string', 'max:2000'],
             'proofScreenshots' => ['array', 'max:5'],
             'proofScreenshots.*' => ['image', 'max:5120'],
+            'discountedTicketPrice' => [$this->isSellingAtDiscountedPrice ? 'required' : 'nullable', 'integer', 'min:1'],
+            'discountReason' => [$this->isSellingAtDiscountedPrice ? 'required' : 'nullable', 'string', 'max:255'],
         ], attributes: [
+            'discountedTicketPrice' => 'prix réduit',
+            'discountReason' => 'motif',
             'providerTransactionId' => 'ID de transaction',
             'proofNote' => 'texte de preuve',
             'proofScreenshots.*' => 'capture d\'écran',
@@ -182,7 +208,15 @@ class BusBookings extends Component
             ? array_map(fn ($screenshot): string => $screenshot->store('payment-proofs', 'local'), $this->proofScreenshots)
             : [];
 
-        request()->merge(['payment_method' => $this->paymentMethodChoice]);
+        if ($this->isSellingAtDiscountedPrice && ! $this->ensurePermittedOrFlash(PermissionName::SellDiscountedTicket)) {
+            return;
+        }
+
+        request()->merge([
+            'payment_method' => $this->paymentMethodChoice,
+            'discounted_ticket_price' => $this->isSellingAtDiscountedPrice ? $this->discountedTicketPrice : null,
+            'discount_reason' => $this->isSellingAtDiscountedPrice ? $this->discountReason : null,
+        ]);
         $legacyResponse = app(BookingController::class)->saveTicketPayment($booking, request());
 
         if ($legacyResponse->getStatusCode() !== 200) {
@@ -217,6 +251,61 @@ class BusBookings extends Component
     private function resolveBookingForActionOrFail(?int $bookingId): Booking
     {
         return $this->resolveBookingForAction((int) $bookingId);
+    }
+
+    /**
+     * The price shown next to the discount field: what this booking costs with the chosen payment method.
+     */
+    #[Computed]
+    public function standardTicketPriceForPayment(): ?int
+    {
+        if ($this->paymentBookingId === null) {
+            return null;
+        }
+
+        $paymentMethod = in_array($this->paymentMethodChoice, [self::PAYMENT_METHOD_WAVE, self::PAYMENT_METHOD_ORANGE_MONEY], true)
+            ? $this->paymentMethodChoice
+            : self::PAYMENT_METHOD_CASH;
+
+        return (int) app(TicketManager::class)->calculateTicketPriceForBooking(
+            $this->resolveBookingForActionOrFail($this->paymentBookingId),
+            $paymentMethod,
+        );
+    }
+
+    /* ---- free tickets ---- */
+
+    #[Computed]
+    public function freeTicketStock(): int
+    {
+        return app(FreeTicketService::class)->remainingStockOf(auth()->user());
+    }
+
+    /**
+     * "Offrir le billet": one of the choices of the payment dialog, spending one of the agent's free tickets.
+     */
+    private function offerFreeTicket(): void
+    {
+        if (! $this->ensurePermittedOrFlash(PermissionName::OfferFreeTicket)) {
+            return;
+        }
+
+        $this->validate(
+            ['freeTicketReason' => ['required', 'string', 'max:255']],
+            attributes: ['freeTicketReason' => 'motif'],
+        );
+
+        $booking = $this->resolveBookingForActionOrFail($this->paymentBookingId);
+
+        try {
+            app(FreeTicketService::class)->offer($booking, auth()->user(), trim($this->freeTicketReason));
+            $this->flashStatusMessage = 'Billet gratuit offert à '.normalize_passenger_display_name($booking->customer->full_name).'.';
+        } catch (DomainException $exception) {
+            $this->flashErrorMessage = $exception->getMessage();
+        }
+
+        $this->closePaymentMethodModal();
+        unset($this->bookingRows, $this->freeTicketStock);
     }
 
     public function sendWavePaymentReminder(int $bookingId): void

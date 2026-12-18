@@ -191,7 +191,7 @@
                     </div>
                     <div class="ticket-row">
                         <div class="label">Prix du billet</div>
-                        <div class="value">{{ number_format($booking->ticket->price, 0, ',', ' ') }} F CFA</div>
+                        <div class="value">{{ $booking->ticket->payment_method === 'free' ? 'Gratuit' : number_format($booking->ticket->discountRecord?->standard_price ?? $booking->ticket->price, 0, ',', ' ').' F CFA' }}</div>
                     </div>
                     @if ($contactNumbers)
                         <div class="ticket-row">

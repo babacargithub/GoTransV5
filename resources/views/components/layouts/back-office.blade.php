@@ -66,6 +66,7 @@
                     <flux:navmenu.item icon="map" :href="route('back-office.itineraires.index')" :current="request()->routeIs('back-office.itineraires.*')">Itinéraires</flux:navmenu.item>
                     <flux:navmenu.item icon="clock" :href="route('back-office.horaires.index')" :current="request()->routeIs('back-office.horaires.*')">Horaires</flux:navmenu.item>
                     <flux:navmenu.item icon="photo" :href="route('back-office.screenshot-batches.index')" :current="request()->routeIs('back-office.screenshot-batches.*')">Captures d'écran</flux:navmenu.item>
+
                     @if (\App\Enums\PermissionName::ConductDepartFeedbackCalls->allowedForCurrentUser())
                         <flux:navmenu.item icon="phone" :href="route('back-office.depart-feedbacks.calls')" :current="request()->routeIs('back-office.depart-feedbacks.calls')">Appels à passer</flux:navmenu.item>
                     @endif
@@ -116,6 +117,9 @@
                         <flux:navmenu.item icon="users" :href="route('back-office.employes.index')" :current="request()->routeIs('back-office.employes.*')">Employés</flux:navmenu.item>
                         <flux:navmenu.item icon="shield-check" :href="route('back-office.users.index')" :current="request()->routeIs('back-office.users.*')">Gestion des utilisateurs</flux:navmenu.item>
                         <flux:navmenu.item icon="arrows-right-left" :href="route('back-office.trajets.index')" :current="request()->routeIs('back-office.trajets.*')">Trajets</flux:navmenu.item>
+                         @if (\App\Enums\PermissionName::ManageFreeTicketStock->allowedForCurrentUser())
+                        <flux:navmenu.item icon="gift" :href="route('back-office.free-tickets.index')" :current="request()->routeIs('back-office.free-tickets.*')">Billets gratuits</flux:navmenu.item>
+                    @endif
                         <flux:navmenu.item icon="truck" :href="route('back-office.vehicules.index')" :current="request()->routeIs('back-office.vehicules.*')">Véhicules</flux:navmenu.item>
                         <flux:navmenu.item icon="clipboard-document-list" :href="route('back-office.activities.index')" :current="request()->routeIs('back-office.activities.*')">Activités</flux:navmenu.item>
                         <flux:navmenu.item icon="adjustments-horizontal" :href="route('back-office.parametres.index')" :current="request()->routeIs('back-office.parametres.*')">Paramètres</flux:navmenu.item>
@@ -169,6 +173,9 @@
                     <flux:menu.item icon="map" :href="route('back-office.itineraires.index')">Itinéraires</flux:menu.item>
                     <flux:menu.item icon="clock" :href="route('back-office.horaires.index')">Horaires</flux:menu.item>
                     <flux:menu.item icon="photo" :href="route('back-office.screenshot-batches.index')">Captures d'écran</flux:menu.item>
+                    @if (\App\Enums\PermissionName::ManageFreeTicketStock->allowedForCurrentUser())
+                        <flux:menu.item icon="gift" :href="route('back-office.free-tickets.index')">Billets gratuits</flux:menu.item>
+                    @endif
                     @if (\App\Enums\PermissionName::ConductDepartFeedbackCalls->allowedForCurrentUser())
                         <flux:menu.item icon="phone" :href="route('back-office.depart-feedbacks.calls')">Appels à passer</flux:menu.item>
                     @endif

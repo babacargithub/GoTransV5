@@ -53,6 +53,7 @@ use App\Livewire\BackOffice\EmployeList;
 use App\Livewire\BackOffice\ExpenseManagement;
 use App\Livewire\BackOffice\ExpenseTypeList;
 use App\Livewire\BackOffice\ExpenseTypeOperations;
+use App\Livewire\BackOffice\FreeTicketStockList;
 use App\Livewire\BackOffice\HoraireList;
 use App\Livewire\BackOffice\ItineraireList;
 use App\Livewire\BackOffice\OrangeMoneyPage;
@@ -285,6 +286,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('clients/etiquettes', CustomerTagList::class)->name('customer-tags.index');
     Route::get('employes', EmployeList::class)->name('employes.index');
     Route::get('users', UserAccessManagement::class)->name('users.index');
+    Route::get('billets-gratuits', FreeTicketStockList::class)->name('free-tickets.index');
     Route::get('vehicules', VehiculeList::class)->name('vehicules.index');
     Route::get('parametres', AppParamsPage::class)->name('parametres.index');
     Route::get('activites', ActivityLog::class)->name('activities.index');
