@@ -35,7 +35,14 @@
                 <flux:table.rows>
                     @foreach ($this->amicales as $amicale)
                         <flux:table.row wire:key="amicale-{{ $amicale->id }}">
-                            <flux:table.cell variant="strong">{{ $amicale->name }}</flux:table.cell>
+                            <flux:table.cell variant="strong">
+                                <div class="flex items-center gap-2">
+                                    @if ($amicale->logo_url)
+                                        <img src="{{ $amicale->logo_url }}" alt="Logo {{ $amicale->name }}" class="size-8 rounded object-contain">
+                                    @endif
+                                    {{ $amicale->name }}
+                                </div>
+                            </flux:table.cell>
                             <flux:table.cell class="font-mono text-xs">{{ $amicale->slug }}.{{ config('app.public_website_domain') }}</flux:table.cell>
                             <flux:table.cell class="text-xs">{{ $amicale->trajets->isEmpty() ? 'Tous les trajets' : $amicale->trajets->map(fn ($trajet) => $trajet->public_name ?? $trajet->name)->join(', ') }}</flux:table.cell>
                             <flux:table.cell>{{ number_format($amicale->commission_per_ticket, 0, ',', ' ') }} FCFA</flux:table.cell>
@@ -44,6 +51,7 @@
                                 <flux:badge :color="$amicale->is_active ? 'green' : 'zinc'">{{ $amicale->is_active ? 'Active' : 'Désactivée' }}</flux:badge>
                             </flux:table.cell>
                             <flux:table.cell>
+                                <flux:button size="sm" variant="ghost" wire:click="openEditLogo({{ $amicale->id }})">Logo</flux:button>
                                 <flux:button size="sm" variant="ghost" wire:click="openEditTrajets({{ $amicale->id }})">Trajets</flux:button>
                                 <flux:button size="sm" variant="ghost" wire:click="toggleAmicaleActive({{ $amicale->id }})" wire:confirm="{{ $amicale->is_active ? 'Désactiver cette amicale ? Son site et son espace ne seront plus accessibles.' : 'Réactiver cette amicale ?' }}">
                                     {{ $amicale->is_active ? 'Désactiver' : 'Activer' }}
@@ -129,6 +137,37 @@
             <div class="flex justify-end gap-2">
                 <flux:button type="button" wire:click="closeEditTrajets">Annuler</flux:button>
                 <flux:button type="submit" variant="primary">Enregistrer</flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    <flux:modal wire:model.self="showLogoModal" wire:key="amicale-logo-modal" class="w-full max-w-md">
+        <form wire:submit="saveLogo" class="space-y-6">
+            <flux:heading size="lg">Logo de l'amicale</flux:heading>
+
+            @if ($this->editingLogoAmicale?->logo_url && ! $logoUpload)
+                <img src="{{ $this->editingLogoAmicale->logo_url }}" alt="Logo actuel" class="h-20 rounded object-contain">
+            @elseif ($logoUpload?->isPreviewable())
+                <img src="{{ $logoUpload->temporaryUrl() }}" alt="Aperçu du logo" class="h-20 rounded object-contain">
+            @endif
+
+            <flux:field>
+                <flux:label>Nouveau logo</flux:label>
+                <input type="file" wire:model="logoUpload" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm">
+                <flux:description>PNG, JPG ou WebP, 2 Mo maximum. Affiché sur le site de l'amicale.</flux:description>
+                <flux:error name="logoUpload" />
+            </flux:field>
+
+            <div class="flex justify-between gap-2">
+                @if ($this->editingLogoAmicale?->logo_url)
+                    <flux:button type="button" variant="danger" wire:click="removeLogo" wire:confirm="Retirer le logo de cette amicale ?">Retirer</flux:button>
+                @else
+                    <span></span>
+                @endif
+                <div class="flex gap-2">
+                    <flux:button type="button" wire:click="closeEditLogo">Annuler</flux:button>
+                    <flux:button type="submit" variant="primary">Enregistrer</flux:button>
+                </div>
             </div>
         </form>
     </flux:modal>

@@ -12,7 +12,9 @@ use App\Models\Booking;
 use App\Models\Trajet;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\Concerns\CreatesCustomersWithBookings;
 use Tests\TestCase;
@@ -253,5 +255,52 @@ class AmicaleSpaceTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame([$trajet->id], $amicale->trajets()->pluck('trajets.id')->all());
+    }
+
+    public function test_a_logo_can_be_uploaded_replaced_and_removed_from_the_back_office(): void
+    {
+        Storage::fake('public');
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        $amicale = Amicale::factory()->create();
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditLogo', $amicale->id)
+            ->set('logoUpload', UploadedFile::fake()->image('first.png'))
+            ->call('saveLogo')
+            ->assertHasNoErrors();
+
+        $firstLogoPath = $amicale->fresh()->logo_path;
+        Storage::disk('public')->assertExists($firstLogoPath);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditLogo', $amicale->id)
+            ->set('logoUpload', UploadedFile::fake()->image('second.jpg'))
+            ->call('saveLogo');
+
+        $secondLogoPath = $amicale->fresh()->logo_path;
+        Storage::disk('public')->assertMissing($firstLogoPath);
+        Storage::disk('public')->assertExists($secondLogoPath);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditLogo', $amicale->id)
+            ->call('removeLogo');
+
+        $this->assertNull($amicale->fresh()->logo_path);
+        Storage::disk('public')->assertMissing($secondLogoPath);
+    }
+
+    public function test_a_logo_that_is_not_an_image_is_refused(): void
+    {
+        Storage::fake('public');
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        $amicale = Amicale::factory()->create();
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditLogo', $amicale->id)
+            ->set('logoUpload', UploadedFile::fake()->create('logo.pdf', 100, 'application/pdf'))
+            ->call('saveLogo')
+            ->assertHasErrors('logoUpload');
+
+        $this->assertNull($amicale->fresh()->logo_path);
     }
 }

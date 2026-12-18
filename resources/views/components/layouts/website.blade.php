@@ -77,7 +77,10 @@
 
     <header class="bg-brand-cyan text-brand-navy">
         <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-            <a href="{{ route('website.home') }}" class="font-bold text-lg" rel="home">
+            <a href="{{ route('website.home') }}" class="flex items-center gap-3 font-bold text-lg" rel="home">
+                @if (isset($currentAmicale) && $currentAmicale->logo_url)
+                    <img src="{{ $currentAmicale->logo_url }}" alt="Logo {{ $currentAmicale->name }}" class="h-10 w-auto max-w-32 rounded object-contain" data-amicale-logo>
+                @endif
                 {{ $siteName }}
             </a>
 

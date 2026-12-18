@@ -12,6 +12,8 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 /**
  * Back office "Amicales" list: the partner student associations, their subdomain, commission per ticket and
@@ -21,6 +23,8 @@ use Livewire\Component;
 #[Layout('components.layouts.back-office')]
 class AmicaleList extends Component
 {
+    use WithFileUploads;
+
     public bool $showAmicaleModal = false;
 
     public string $amicaleName = '';
@@ -37,6 +41,12 @@ class AmicaleList extends Component
     public bool $showTrajetsModal = false;
 
     public ?int $editingTrajetsAmicaleId = null;
+
+    public bool $showLogoModal = false;
+
+    public ?int $editingLogoAmicaleId = null;
+
+    public ?TemporaryUploadedFile $logoUpload = null;
 
     public string $accountUsername = '';
 
@@ -103,6 +113,56 @@ class AmicaleList extends Component
 
         $this->closeEditTrajets();
         session()->flash('status', "Les trajets de « {$amicale->name} » ont été mis à jour.");
+    }
+
+    public function openEditLogo(int $amicaleId): void
+    {
+        if (! $this->allowed(PermissionName::ManageAmicales)) {
+            return;
+        }
+
+        $this->editingLogoAmicaleId = $amicaleId;
+        $this->logoUpload = null;
+        $this->resetValidation();
+        $this->showLogoModal = true;
+    }
+
+    public function closeEditLogo(): void
+    {
+        $this->showLogoModal = false;
+        $this->editingLogoAmicaleId = null;
+        $this->logoUpload = null;
+        $this->resetValidation();
+    }
+
+    public function saveLogo(AmicaleService $amicaleService): void
+    {
+        if (! $this->allowed(PermissionName::ManageAmicales) || $this->editingLogoAmicaleId === null) {
+            return;
+        }
+
+        $this->validate([
+            'logoUpload' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], attributes: ['logoUpload' => 'logo']);
+
+        $amicale = Amicale::findOrFail($this->editingLogoAmicaleId);
+        $amicaleService->replaceLogo($amicale, $this->logoUpload);
+
+        $this->closeEditLogo();
+        session()->flash('status', "Le logo de « {$amicale->name} » a été mis à jour.");
+    }
+
+    public function removeLogo(AmicaleService $amicaleService): void
+    {
+        if (! $this->allowed(PermissionName::ManageAmicales) || $this->editingLogoAmicaleId === null) {
+            return;
+        }
+
+        $amicale = Amicale::findOrFail($this->editingLogoAmicaleId);
+        $amicaleService->removeLogo($amicale);
+
+        $this->closeEditLogo();
+        session()->flash('status', "Le logo de « {$amicale->name} » a été retiré.");
     }
 
     public function openCreateAmicale(): void
@@ -178,6 +238,12 @@ class AmicaleList extends Component
         session()->flash('status', $amicale->is_active
             ? "L'amicale « {$amicale->name} » est activée."
             : "L'amicale « {$amicale->name} » est désactivée.");
+    }
+
+    #[Computed]
+    public function editingLogoAmicale(): ?Amicale
+    {
+        return $this->editingLogoAmicaleId === null ? null : Amicale::find($this->editingLogoAmicaleId);
     }
 
     public function render(): View
