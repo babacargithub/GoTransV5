@@ -88,6 +88,16 @@
             </flux:field>
 
             <flux:field>
+                <flux:label>Logo</flux:label>
+                @if ($newAmicaleLogoUpload?->isPreviewable())
+                    <img src="{{ $newAmicaleLogoUpload->temporaryUrl() }}" alt="Aperçu du logo" class="h-16 rounded object-contain">
+                @endif
+                <input type="file" wire:model="newAmicaleLogoUpload" accept="image/png,image/jpeg,image/webp" class="block w-full text-sm">
+                <flux:description>Facultatif. PNG, JPG ou WebP, 2 Mo maximum.</flux:description>
+                <flux:error name="newAmicaleLogoUpload" />
+            </flux:field>
+
+            <flux:field>
                 <flux:label>Commission par billet (FCFA)</flux:label>
                 <flux:input wire:model="commissionPerTicket" type="number" min="0" inputmode="numeric" />
                 <flux:error name="commissionPerTicket" />

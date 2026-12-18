@@ -218,6 +218,26 @@ class AmicaleSpaceTest extends TestCase
         $this->assertTrue(Hash::check('un-mot-de-passe', $amicale->userAccount->password));
     }
 
+    public function test_a_logo_can_be_uploaded_while_creating_an_amicale(): void
+    {
+        Storage::fake('public');
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->set('amicaleName', 'Amicale Logo')
+            ->set('amicaleSlug', 'amicale-logo-creation')
+            ->set('commissionPerTicket', 300)
+            ->set('newAmicaleLogoUpload', UploadedFile::fake()->image('logo.png'))
+            ->set('accountUsername', 'amicale.logo.creation')
+            ->set('accountPassword', 'un-mot-de-passe')
+            ->call('saveAmicale')
+            ->assertHasNoErrors();
+
+        $logoPath = Amicale::where('slug', 'amicale-logo-creation')->firstOrFail()->logo_path;
+        $this->assertNotNull($logoPath);
+        Storage::disk('public')->assertExists($logoPath);
+    }
+
     public function test_a_reserved_or_taken_subdomain_is_refused(): void
     {
         $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);

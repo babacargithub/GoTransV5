@@ -48,6 +48,8 @@ class AmicaleList extends Component
 
     public ?TemporaryUploadedFile $logoUpload = null;
 
+    public ?TemporaryUploadedFile $newAmicaleLogoUpload = null;
+
     public string $accountUsername = '';
 
     public string $accountPassword = '';
@@ -198,6 +200,7 @@ class AmicaleList extends Component
             ],
             'welcomeMessage' => ['nullable', 'string', 'max:500'],
             'commissionPerTicket' => ['required', 'integer', 'min:0', 'max:100000'],
+            'newAmicaleLogoUpload' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'accountUsername' => ['required', 'string', 'max:190', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('users', 'username')],
             'accountPassword' => ['required', 'string', 'min:8', 'max:255'],
             'servedTrajetIds' => ['array'],
@@ -207,6 +210,7 @@ class AmicaleList extends Component
             'amicaleSlug' => 'sous-domaine',
             'welcomeMessage' => 'message de bienvenue',
             'commissionPerTicket' => 'commission par billet',
+            'newAmicaleLogoUpload' => 'logo',
             'accountUsername' => 'identifiant',
             'accountPassword' => 'mot de passe',
         ]);
@@ -221,6 +225,10 @@ class AmicaleList extends Component
             ['username' => $validated['accountUsername'], 'password' => $validated['accountPassword']],
             array_map('intval', $validated['servedTrajetIds']),
         );
+
+        if ($this->newAmicaleLogoUpload !== null) {
+            $amicaleService->replaceLogo($amicale, $this->newAmicaleLogoUpload);
+        }
 
         $this->closeAmicaleModal();
         session()->flash('status', "L'amicale « {$amicale->name} » a été créée avec son compte.");
@@ -264,7 +272,7 @@ class AmicaleList extends Component
 
     private function resetAmicaleForm(): void
     {
-        $this->reset(['amicaleName', 'amicaleSlug', 'welcomeMessage', 'commissionPerTicket', 'accountUsername', 'accountPassword', 'servedTrajetIds']);
+        $this->reset(['amicaleName', 'amicaleSlug', 'welcomeMessage', 'commissionPerTicket', 'newAmicaleLogoUpload', 'accountUsername', 'accountPassword', 'servedTrajetIds']);
         $this->resetValidation();
     }
 }
