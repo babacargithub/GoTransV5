@@ -12,6 +12,7 @@ use App\Http\Resources\PaymentResponseResource;
 use App\Manager\BookingManager;
 use App\Models\Booking;
 use App\Models\TicketPayment;
+use App\Services\FreeTicketService;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\InvalidArgumentException;
@@ -86,6 +87,8 @@ class OrangeMoneyController extends Controller
         }
         if (! $booking->hasTicket()) {
             $this->bookingManager->saveTicketPayementForOnlineUsers($booking, $this->logger, 'om');
+        } else {
+            app(FreeTicketService::class)->alertSupervisorIfPaidForFreeTicket($booking, 'om');
         }
     }
 

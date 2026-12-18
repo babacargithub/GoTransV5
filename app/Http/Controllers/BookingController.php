@@ -14,6 +14,7 @@ use App\Models\BookingTransfer;
 use App\Models\Bus;
 use App\Models\Customer;
 use App\Models\Depart;
+use App\Models\DiscountedTicket;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AccountService;
@@ -251,14 +252,35 @@ class BookingController extends Controller
                 $paymentMethod = 'cash';
             }
 
-            $ticketPrice = $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod);
+            $standardTicketPrice = (int) $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod);
+            $discountedTicketPrice = $request->input('discounted_ticket_price');
+            $discountReason = trim((string) $request->input('discount_reason'));
+            $isDiscounted = $discountedTicketPrice !== null;
+            if ($isDiscounted) {
+                // Selling below the standard price loses money: only the staff holding the permission can do it.
+                PermissionName::SellDiscountedTicket->authorizeForCurrentUser();
+                if ((int) $discountedTicketPrice < 1 || (int) $discountedTicketPrice >= $standardTicketPrice || $discountReason === '') {
+                    throw new Exception('Le prix réduit doit être inférieur au prix normal ('.$standardTicketPrice.' F), supérieur à 0, avec un motif. Pour un billet gratuit, utilisez « Offrir le billet ».');
+                }
+            }
+            $ticketPrice = $isDiscounted ? (int) $discountedTicketPrice : $standardTicketPrice;
             $ticket = $this->ticketManager->provideOne($ticketPrice);
             $soldBy = \request()->user()?->username ?? 'system';
 
-            DB::transaction(function () use ($booking, $ticket, $paymentMethod, $soldBy) {
+            DB::transaction(function () use ($booking, $ticket, $paymentMethod, $soldBy, $isDiscounted, $standardTicketPrice, $ticketPrice, $discountReason) {
                 $ticket->soldBy = $soldBy;
                 $ticket->payment_method = $paymentMethod;
                 $ticket->save();
+                if ($isDiscounted) {
+                    DiscountedTicket::create([
+                        'ticket_id' => $ticket->id,
+                        'booking_id' => $booking->id,
+                        'standard_price' => $standardTicketPrice,
+                        'sold_price' => $ticketPrice,
+                        'reason' => $discountReason,
+                        'granted_by_user_id' => request()->user()->id,
+                    ]);
+                }
                 $booking->ticket()->associate($ticket);
                 $seat = $booking->bus->getAvailableSeats()->first();
                 if ($seat == null) {
@@ -273,7 +295,7 @@ class BookingController extends Controller
             app(BookingManager::class)->recordAmbassadorAcquisitionEarning($booking);
             app(NotificationService::class)->notifyCustomerOfTicketPayment($booking, true);
             $bookingManager = app(BookingManager::class);
-            $bookingManager->checkIfBusIsFullAndNotifyManagerIfYes($booking);
+            $bookingManager->closeBusIfFull($booking);
 
             if ($paymentMethod === 'wave' || $paymentMethod === 'om') {
                 $customerFullName = normalize_passenger_display_name($booking->customer->full_name);
@@ -382,7 +404,7 @@ class BookingController extends Controller
         app(BookingManager::class)->rescheduleAmbassadorEarningsOfTransferredBooking($booking);
         app(NotificationService::class)->notifyCustomerOfBookingTransfer($booking, $targetBus, $targetSeat);
         $bookingManager = app(BookingManager::class);
-        $bookingManager->checkIfBusIsFullAndNotifyManagerIfYes($booking);
+        $bookingManager->closeBusIfFull($booking);
 
         return response()->json('Réservation transférée avec succès');
 

@@ -4,6 +4,9 @@
     $numberOfAssignedSeats = $bookingRows->where('hasSeat', true)->count();
     $numberOfPaidTickets = $bookingRows->where('hasTicket', true)->count();
     $numberOfGpBookings = $bookingRows->where('isForGp', true)->count();
+    $numberOfFreeTickets = $bookingRows->where('paymentMethod', \App\Services\FreeTicketService::PAYMENT_METHOD)->count();
+    $canOfferFreeTickets = \App\Enums\PermissionName::OfferFreeTicket->allowedForCurrentUser();
+    $canSellDiscountedTickets = \App\Enums\PermissionName::SellDiscountedTicket->allowedForCurrentUser();
 @endphp
 
 <div class="mx-auto w-full max-w-6xl">
@@ -36,6 +39,9 @@
         <flux:card class="space-y-1">
             <flux:text class="text-sm">Billets payés</flux:text>
             <flux:heading size="lg">{{ $numberOfPaidTickets }}</flux:heading>
+            @if ($numberOfFreeTickets > 0)
+                <flux:text class="text-xs">dont {{ $numberOfFreeTickets }} gratuit(s)</flux:text>
+            @endif
         </flux:card>
 
         <flux:card class="space-y-1">
@@ -125,8 +131,13 @@
 
                             <flux:table.cell>
                                 @if ($booking['hasTicket'])
-                                    @if ($booking['paymentMethod'])
+                                    @if ($booking['paymentMethod'] === \App\Services\FreeTicketService::PAYMENT_METHOD)
+                                        <flux:badge size="sm" color="amber" icon="gift">Gratuit</flux:badge>
+                                    @elseif ($booking['paymentMethod'])
                                         <flux:badge size="sm" color="blue">{{ $booking['paymentMethod'] }}</flux:badge>
+                                        @if ($booking['hasDiscount'] ?? false)
+                                            <flux:badge size="sm" color="orange" icon="receipt-percent">Prix réduit</flux:badge>
+                                        @endif
                                     @else
                                         <flux:badge size="sm" color="zinc">Payé</flux:badge>
                                     @endif
@@ -194,9 +205,50 @@
                 <flux:radio value="cash" label="Cash / Transfert reçu" />
                 <flux:radio value="wave" label="Wave non traité" description="Le client a payé mais le callback Wave n'a pas été traité. La caisse Wave sera créditée." />
                 <flux:radio value="om" label="O.M non traité" description="Le client a payé mais le callback Orange Money n'a pas été traité. La caisse OM sera créditée." />
+                @if ($canOfferFreeTickets)
+                    <flux:radio
+                        value="free"
+                        :disabled="$this->freeTicketStock === 0"
+                        :label="'Offrir le billet ('.$this->freeTicketStock.' restant'.($this->freeTicketStock > 1 ? 's' : '').')'"
+                        :description="$this->freeTicketStock === 0 ? 'Stock épuisé, appelez le superviseur.' : 'Billet gratuit : aucune caisse n\'est créditée.'"
+                    />
+                @endif
             </flux:radio.group>
 
-            @if ($paymentMethodChoice !== 'cash')
+            @if ($paymentMethodChoice === 'free')
+                <flux:input wire:model="freeTicketReason" label="Motif" placeholder="Ex. affilié, agent en mission" />
+            @endif
+
+            @if ($canSellDiscountedTickets && $paymentMethodChoice !== 'free')
+                <div class="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                    <flux:switch
+                        wire:model.live="isSellingAtDiscountedPrice"
+                        label="Vendre à prix réduit"
+                        :description="'Prix normal : '.number_format((int) $this->standardTicketPriceForPayment, 0, ',', ' ').' F'"
+                    />
+                    @if ($isSellingAtDiscountedPrice)
+                        <flux:field>
+                            <flux:label>Prix réellement encaissé (FCFA)</flux:label>
+                            <flux:input
+                                type="text"
+                                inputmode="numeric"
+                                autocomplete="off"
+                                placeholder="0"
+                                x-on:input="
+                                    const digits = $event.target.value.replace(/\D/g, '');
+                                    $event.target.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+                                    $wire.set('discountedTicketPrice', digits === '' ? null : Number(digits), false);
+                                "
+                            />
+                            <flux:error name="discountedTicketPrice" />
+                        </flux:field>
+                        <flux:input wire:model="discountReason" label="Motif" placeholder="Ex. client fidèle, groupe, geste commercial" />
+                        <flux:error name="discountReason" />
+                    @endif
+                </div>
+            @endif
+
+            @if ($paymentMethodChoice !== 'free' && $paymentMethodChoice !== 'cash')
                 <flux:field>
                     <flux:label>ID de transaction {{ $paymentMethodChoice === 'wave' ? 'Wave' : 'Orange Money' }} (obligatoire)</flux:label>
                     <flux:input wire:model="providerTransactionId" placeholder="{{ $paymentMethodChoice === 'wave' ? 'T_xxxxxxxx…' : 'MP261008.1207.A33744' }}" />
@@ -221,7 +273,7 @@
             <div class="flex items-center justify-end gap-2">
                 <flux:button variant="ghost" wire:click="closePaymentMethodModal">Annuler</flux:button>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="submitTicketPayment,proofScreenshots">
-                    Encaisser le paiement
+                    {{ $paymentMethodChoice === 'free' ? 'Offrir le billet' : 'Encaisser le paiement' }}
                 </flux:button>
             </div>
         </form>

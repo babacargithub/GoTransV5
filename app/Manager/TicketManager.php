@@ -1,9 +1,6 @@
 <?php
 
-
 namespace App\Manager;
-
-
 
 use App\Http\Controllers\OrangeMoneyController;
 use App\Http\Controllers\WavePaiementController;
@@ -13,22 +10,23 @@ use App\Models\Bus;
 use App\Models\PointDep;
 use App\Models\PointDepBus;
 use App\Models\Ticket;
-use App\Models\Vehicule;
 use App\Services\NotificationService;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\InvalidArgumentException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Http\JsonResponse;
 use Psr\Log\LoggerInterface;
 
-class  TicketManager
+class TicketManager
 {
     // TODO: make this dynamic
     const DISCOUNT_AMOUNT = 10;
+
     const WAVE_FEES = 0.01;
+
     const OM_FEES = 0.01;
+
     private NotificationService $notificationService;
 
     public function __construct(NotificationService $notificationService)
@@ -37,15 +35,10 @@ class  TicketManager
     }
 
     /**
-     * @param Booking $booking
-     * @param null $paymentMethod
-     * @param bool $isForCheckout
-     * @return int
+     * @param  null  $paymentMethod
      */
-
     public function calculateTicketPriceForBooking(Booking $booking, $paymentMethod = null, bool $isForCheckout =
-    true) :
-    int
+    true): int
     {
         return $this->calculateTicketPrice(
             $booking->bus,
@@ -69,9 +62,9 @@ class  TicketManager
         if ($forGp) {
             return $price + ($isForCheckout ? $price * self::WAVE_FEES : 0);
         }
-        if ($paymentMethod == "wave") {
+        if ($paymentMethod == 'wave') {
             $price += ($price * self::WAVE_FEES);
-        } else if ($paymentMethod == "om") {
+        } elseif ($paymentMethod == 'om') {
             $price += ($price * self::OM_FEES);
         }
 
@@ -102,10 +95,8 @@ class  TicketManager
     }
 
     /**
-     * @param Booking[] $bookings
-     * @param $payment_method string
-     * @param string $platform
-     * @return array
+     * @param  Booking[]  $bookings
+     * @param  $payment_method  string
      */
     public function calculatePriceForMultipleBookings(array $bookings, string $payment_method, string $platform): array
     {
@@ -122,7 +113,7 @@ class  TicketManager
             // Calculate discount based on value "booked_with_platform"
             // If booked with mobile app, discount is 10%
             // If booked with web platform, discount is 0%
-            if ($platform == "iphone" || $platform == "android") {
+            if ($platform == 'iphone' || $platform == 'android') {
                 if ($ticketPrice >= 3550) {
                     $ticketPrice -= self::DISCOUNT_AMOUNT;
                     $totalDiscount += self::DISCOUNT_AMOUNT;
@@ -134,25 +125,24 @@ class  TicketManager
 
         // Debugging: Print final total price and total discount
 
-
-        return ["totalPrice" => $totalPrice, "discount" => $totalDiscount, "normalPrice" => $normalPrice];
+        return ['totalPrice' => $totalPrice, 'discount' => $totalDiscount, 'normalPrice' => $normalPrice];
     }
 
     /**
      * @throws Exception
      */
-    public function provideOne(?int $price = null) : Ticket
+    public function provideOne(?int $price = null): Ticket
     {
         $ticket =
-            new Ticket();
-            $ticket->number = Ticket::orderByDesc("id")->first()->id.now()->timestamp;
-            $ticket->expiryDate = now()->addDays(30);
-            $ticket->soldAt = now();
-            $ticket->used = true;
-            $ticket->price = ($price != null? $price : 3550);
-            $ticket->warning = 'Ticket non remboursable';
+            new Ticket;
+        $ticket->number = Ticket::orderByDesc('id')->first()->id.now()->timestamp;
+        $ticket->expiryDate = now()->addDays(30);
+        $ticket->soldAt = now();
+        $ticket->used = true;
+        $ticket->price = $price ?? 3550;
+        $ticket->warning = 'Ticket non remboursable';
 
-            return $ticket;
+        return $ticket;
 
     }
 
@@ -172,11 +162,11 @@ class  TicketManager
     {
 
         $wavePaymentController = app(WavePaiementController::class);
-        $wavePaiementResponse =  $wavePaymentController->getWavePaymentUrlForBooking($booking, app(TicketManager::class));
+        $wavePaiementResponse = $wavePaymentController->getWavePaymentUrlForBooking($booking, app(TicketManager::class));
         $paiementUrl = $wavePaiementResponse->waveLaunchUrl();
         $this->notificationService->notifyCustomerOfPaymentLink($booking, $paiementUrl);
 
-        return  $wavePaiementResponse;
+        return $wavePaiementResponse;
     }
 
     /**
@@ -188,7 +178,7 @@ class  TicketManager
         try {
 
             if ($booking->depart->closed) {
-                throw new InvalidArgumentException("Paiement OM: Aucune place disponible pour le départ : " .
+                throw new InvalidArgumentException('Paiement OM: Aucune place disponible pour le départ : '.
                     $booking->depart->name);
             }
             $amount = $this->calculateTicketPriceForBooking($booking, 'om');
@@ -200,23 +190,22 @@ class  TicketManager
 
                     'customer' => $customerNumber,
                     'metadata' => [
-                        'booking_id' => $bookingId
+                        'booking_id' => $bookingId,
                     ],
                 ];
             $omController = app(OrangeMoneyController::class);
+
             return $omController->initOMPayment($requestData);
         } catch (GuzzleException $e) {
             $logger = app(LoggerInterface::class);
             $logger->error($e->getMessage());
             throw $e;
-
-
-        }catch (ConnectionException|RequestException $e) {
+        } catch (ConnectionException|RequestException $e) {
             $logger = app(LoggerInterface::class);
             $logger->error($e->getMessage());
-            return new PaymentResponseResource($e->response, paymentMethod: "om");
+
+            return new PaymentResponseResource($e->response, paymentMethod: 'om');
         }
 
     }
-
 }

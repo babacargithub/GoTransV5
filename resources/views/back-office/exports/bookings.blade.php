@@ -134,7 +134,7 @@
                         <td>{{ $booking->customer->phone_number }}</td>
                         <td>{{ $booking->point_dep->name }}</td>
                         <td>
-                            @php($paidVia = $booking->ticket?->payment_method ?: $booking->ticket?->soldBy)
+                            @php($paidVia = $booking->ticket?->payment_method === 'free' ? 'Gratuit' : ($booking->ticket?->payment_method ?: $booking->ticket?->soldBy))
                             @if ($paidVia)
                                 {{ $paidVia }}
                             @else

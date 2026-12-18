@@ -191,7 +191,7 @@
                 @foreach ([
                     'Billet' => '#'.$paymentDetails['ticketNumber'],
                     'Prix' => number_format($paymentDetails['ticketPrice'], 0, ',', ' ').' FCFA',
-                    'Moyen de paiement' => strtoupper((string) $paymentDetails['ticketPaymentMethod']) ?: 'N/A',
+                    'Moyen de paiement' => $paymentDetails['ticketPaymentMethod'] === \App\Services\FreeTicketService::PAYMENT_METHOD ? 'Gratuit' : (strtoupper((string) $paymentDetails['ticketPaymentMethod']) ?: 'N/A'),
                     'Vendu par' => $paymentDetails['soldBy'] ?: 'N/A',
                     'Date' => $paymentDetails['soldAt'] ? \Illuminate\Support\Carbon::parse($paymentDetails['soldAt'])->locale('fr')->translatedFormat('d F Y H:i') : 'N/A',
                     'Référence' => $paymentDetails['ticketComment'] ?: 'N/A',

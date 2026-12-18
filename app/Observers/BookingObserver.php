@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Booking;
+use App\Services\FreeTicketService;
 use App\Services\NotificationService;
 
 class BookingObserver
@@ -15,6 +16,7 @@ class BookingObserver
         //
         $this->updateCustomerLastActivity($booking);
         // check if bus is full and closes it if yes
+        $this->notifyIfOneSeatIsLeft($booking);
         $this->checkIfBusIsFullAndClosesItIfYes($booking);
 
     }
@@ -27,6 +29,9 @@ class BookingObserver
         //
         $this->updateCustomerLastActivity($booking);
         // check if bus is full and closes it if yes
+        if ($booking->wasChanged('ticket_id')) {
+            $this->notifyIfOneSeatIsLeft($booking);
+        }
         $this->checkIfBusIsFullAndClosesItIfYes($booking);
     }
 
@@ -36,8 +41,8 @@ class BookingObserver
     public function deleted(Booking $booking): void
     {
         //
-//        $this->updateCustomerLastActivity($booking);
-
+        //        $this->updateCustomerLastActivity($booking);
+        app(FreeTicketService::class)->returnToStockOfCancelledBooking($booking);
     }
 
     /**
@@ -47,6 +52,7 @@ class BookingObserver
     {
         //
         $this->updateCustomerLastActivity($booking);
+        $this->notifyIfOneSeatIsLeft($booking);
         $this->checkIfBusIsFullAndClosesItIfYes($booking);
     }
 
@@ -58,10 +64,6 @@ class BookingObserver
         //
     }
 
-    /**
-     * @param Booking $booking
-     * @return void
-     */
     public function updateCustomerLastActivity(Booking $booking): void
     {
         $customer = $booking->customer;
@@ -69,22 +71,30 @@ class BookingObserver
         $customer->save();
     }
 
-    /**
-     * @param Booking $booking
-     * @return void
-     */
     public function checkIfBusIsFullAndClosesItIfYes(Booking $booking): void
     {
-        if (($booking->bus->nombre_place - $booking->bus->numberOfTicketsSold()) == 1) {
-            app(NotificationService::class)->notifyDispatchOfBusAlmostFull(
-                "Le bus " . $booking->bus->full_name . " est arrivé à " . $booking->bus->numberOfTicketsSold()
-            );
-        }
         if ($booking->bus->nombre_place == $booking->bus->numberOfTicketsSold()) {
             $bus = $booking->bus;
             $bus->close();
             $bus->save();
+        }
+    }
 
+    /**
+     * Texts the operations manager and dispatch when the ticket just given to this booking leaves a single seat on the bus.
+     */
+    private function notifyIfOneSeatIsLeft(Booking $booking): void
+    {
+        if ($booking->ticket_id === null) {
+            return;
+        }
+
+        $numberOfTicketsSold = $booking->bus->numberOfTicketsSold();
+
+        if ($booking->bus->nombre_place - $numberOfTicketsSold === 1) {
+            app(NotificationService::class)->notifyOneSeatLeft(
+                'Le bus '.$booking->bus->full_name.' est arrivé à '.$numberOfTicketsSold.', il reste 1 place.'
+            );
         }
     }
 }

@@ -62,6 +62,9 @@ enum PermissionName: string
     case ViewDepartFeedback = 'view-depart-feedback';
     case ListenDepartFeedbackRecordings = 'listen-depart-feedback-recordings';
     case ManageFeedbackCriteria = 'manage-feedback-criteria';
+    case OfferFreeTicket = 'offer-free-ticket';
+    case ManageFreeTicketStock = 'manage-free-ticket-stock';
+    case SellDiscountedTicket = 'sell-discounted-ticket';
 
     /**
      * The French label seeded into the editable `permissions.label` column.
@@ -114,6 +117,9 @@ enum PermissionName: string
             self::ViewDepartFeedback => 'Consulter les avis clients',
             self::ListenDepartFeedbackRecordings => 'Écouter les enregistrements des appels d\'avis clients',
             self::ManageFeedbackCriteria => 'Gérer les critères d\'avis clients',
+            self::OfferFreeTicket => 'Offrir un billet gratuit',
+            self::ManageFreeTicketStock => 'Gérer les stocks de billets gratuits',
+            self::SellDiscountedTicket => 'Vendre un billet à prix réduit',
         };
     }
 
