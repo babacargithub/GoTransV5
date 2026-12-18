@@ -140,4 +140,19 @@ class AmicaleWebsiteTest extends TestCase
 
         $this->get($this->amicaleSiteUrl('amicale-resa', '/reserver/'.$hiddenDepart->id))->assertNotFound();
     }
+
+    public function test_an_amicale_site_shows_the_amicale_logo_when_it_has_one(): void
+    {
+        Amicale::factory()->create(['slug' => 'amicale-logo', 'logo_path' => 'amicale-logos/logo.png']);
+        Amicale::factory()->create(['slug' => 'amicale-sans-logo']);
+
+        $this->get($this->amicaleSiteUrl('amicale-logo'))
+            ->assertOk()
+            ->assertSee('data-amicale-logo', false)
+            ->assertSee('storage/amicale-logos/logo.png', false);
+
+        $this->get($this->amicaleSiteUrl('amicale-sans-logo'))
+            ->assertOk()
+            ->assertDontSee('data-amicale-logo', false);
+    }
 }

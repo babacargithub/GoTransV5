@@ -29,6 +29,7 @@ class Amicale extends Model
         'name',
         'slug',
         'welcome_message',
+        'logo_path',
         'commission_per_ticket',
         'is_active',
         'user_account_id',
@@ -87,6 +88,14 @@ class Amicale extends Model
     public function getDisplayedWelcomeMessageAttribute(): string
     {
         return $this->welcome_message ?: $this->name.' en partenariat avec Globe One Transports';
+    }
+
+    /**
+     * Public URL of the amicale's logo, relative to the host being browsed so it loads on every site domain.
+     */
+    public function getLogoUrlAttribute(): ?string
+    {
+        return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
     }
 
     /**

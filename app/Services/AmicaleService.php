@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Http\Middleware\CachePublicHtmlResponse;
 use App\Models\Amicale;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -76,6 +78,36 @@ class AmicaleService
         $amicale->trajets()->sync($servedTrajetIds);
 
         CachePublicHtmlResponse::flushAll();
+    }
+
+    /**
+     * Replace the amicale's logo (the previous file is deleted) and drop its cached public pages.
+     */
+    public function replaceLogo(Amicale $amicale, UploadedFile $logoFile): void
+    {
+        $previousLogoPath = $amicale->logo_path;
+
+        $amicale->update(['logo_path' => $logoFile->store('amicale-logos', 'public')]);
+
+        $this->deleteLogoFile($previousLogoPath);
+        CachePublicHtmlResponse::flushAll();
+    }
+
+    public function removeLogo(Amicale $amicale): void
+    {
+        $previousLogoPath = $amicale->logo_path;
+
+        $amicale->update(['logo_path' => null]);
+
+        $this->deleteLogoFile($previousLogoPath);
+        CachePublicHtmlResponse::flushAll();
+    }
+
+    private function deleteLogoFile(?string $logoPath): void
+    {
+        if ($logoPath !== null) {
+            Storage::disk('public')->delete($logoPath);
+        }
     }
 
     public function setActive(Amicale $amicale, bool $isActive): void
