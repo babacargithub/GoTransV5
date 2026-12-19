@@ -11,6 +11,7 @@ use App\Models\Depart;
 use App\Models\Destination;
 use App\Models\PointDep;
 use App\Models\Trajet;
+use App\Services\AmicaleService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -95,6 +96,7 @@ class AmicaleBookingAttributionTest extends TestCase
     {
         ['depart' => $depart, 'pointDep' => $pointDep] = $this->createBookableDepart();
         $amicale = Amicale::factory()->create(['slug' => 'amicale-attribution']);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$depart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
 
         $booking = $this->bookFromHost('amicale-attribution.'.config('app.public_website_domain'), $depart, $pointDep);
 
@@ -114,6 +116,7 @@ class AmicaleBookingAttributionTest extends TestCase
     {
         ['depart' => $depart, 'pointDep' => $pointDep] = $this->createBookableDepart();
         $amicale = Amicale::factory()->create(['slug' => 'amicale-sans-ambassadeur']);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$depart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
         $ambassador = Ambassador::factory()->create();
 
         $booking = $this->bookFromHost('amicale-sans-ambassadeur.'.config('app.public_website_domain'), $depart, $pointDep, strtolower($ambassador->code));

@@ -191,7 +191,7 @@ class AmicaleWebsiteTest extends TestCase
             ->assertDontSee('Départ UGB pour AREPA');
     }
 
-    public function test_a_chosen_depart_without_custom_name_keeps_its_own_name_and_a_trajet_without_chosen_departs_lists_all(): void
+    public function test_a_chosen_depart_without_custom_name_keeps_its_own_name_and_unchosen_departs_never_show(): void
     {
         $restrictedTrajet = $this->createTrajet('Trajet-Restreint');
         $freeTrajet = $this->createTrajet('Trajet-Libre');
@@ -201,7 +201,7 @@ class AmicaleWebsiteTest extends TestCase
         app(AmicaleService::class)->syncServedDeparts($amicale, [$keptNameDepart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
 
         $this->get($this->amicaleSiteUrl('amicale-mixte', '/caravanes/'.$restrictedTrajet->slug))->assertSee('NOM-CONSERVE-UNIQUE');
-        $this->get($this->amicaleSiteUrl('amicale-mixte', '/caravanes/'.$freeTrajet->slug))->assertSee('DEPART-LIBRE-UNIQUE');
+        $this->get($this->amicaleSiteUrl('amicale-mixte', '/caravanes/'.$freeTrajet->slug))->assertDontSee('DEPART-LIBRE-UNIQUE');
     }
 
     public function test_booking_a_depart_the_amicale_did_not_choose_answers_404(): void
@@ -227,14 +227,14 @@ class AmicaleWebsiteTest extends TestCase
         app(AmicaleService::class)->syncServedDeparts($givenAmicale, [$amicaleOnlyDepart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
         $caravanePath = '/caravanes/'.$trajet->slug;
 
-        // The amicale it was given to sees it, together with the regular départs (it did not restrict them).
+        // The amicale it was given to sees it, and only it: the regular départ was not given to that amicale.
         $this->get($this->amicaleSiteUrl('amicale-donnee', $caravanePath))
             ->assertOk()
             ->assertSee('DEPART-MEMBRES-UNIQUE')
-            ->assertSee('DEPART-PUBLIC-UNIQUE');
+            ->assertDontSee('DEPART-PUBLIC-UNIQUE');
 
         $this->get($this->amicaleSiteUrl('amicale-autre', $caravanePath))
-            ->assertSee('DEPART-PUBLIC-UNIQUE')
+            ->assertDontSee('DEPART-PUBLIC-UNIQUE')
             ->assertDontSee('DEPART-MEMBRES-UNIQUE');
 
         $this->get('http://'.config('app.public_website_domain').$caravanePath)
@@ -257,17 +257,19 @@ class AmicaleWebsiteTest extends TestCase
         $this->get('http://'.config('app.public_website_domain').$bookingPath)->assertNotFound();
     }
 
-    public function test_an_amicale_only_depart_does_not_restrict_the_regular_departs_of_the_amicale(): void
+    public function test_an_amicale_site_lists_regular_and_amicale_only_departs_only_when_they_were_given_to_it(): void
     {
-        $trajet = $this->createTrajet('Trajet-Sans-Restriction');
-        $this->createUpcomingDepart($trajet, 'REGULIER-UNIQUE');
-        $amicaleOnlyDepart = $this->createUpcomingDepart($trajet, 'RESERVE-UNIQUE', Depart::VISIBILITE_AMICALE_ONLY);
-        $amicale = Amicale::factory()->create(['slug' => 'amicale-additive']);
-        app(AmicaleService::class)->syncServedDeparts($amicale, [$amicaleOnlyDepart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
+        $trajet = $this->createTrajet('Trajet-Mixte-Donne');
+        $givenRegularDepart = $this->createUpcomingDepart($trajet, 'REGULIER-DONNE-UNIQUE');
+        $this->createUpcomingDepart($trajet, 'REGULIER-NON-DONNE-UNIQUE');
+        $givenAmicaleOnlyDepart = $this->createUpcomingDepart($trajet, 'RESERVE-DONNE-UNIQUE', Depart::VISIBILITE_AMICALE_ONLY);
+        $amicale = Amicale::factory()->create(['slug' => 'amicale-mixte-donnee']);
+        $noSpecialSettings = ['custom_name' => null, 'special_ticket_price' => null];
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$givenRegularDepart->id => $noSpecialSettings, $givenAmicaleOnlyDepart->id => $noSpecialSettings]);
 
-        $this->assertTrue($amicale->servesDepart($amicaleOnlyDepart));
-        $this->get($this->amicaleSiteUrl('amicale-additive', '/caravanes/'.$trajet->slug))
-            ->assertSee('REGULIER-UNIQUE')
-            ->assertSee('RESERVE-UNIQUE');
+        $this->get($this->amicaleSiteUrl('amicale-mixte-donnee', '/caravanes/'.$trajet->slug))
+            ->assertSee('REGULIER-DONNE-UNIQUE')
+            ->assertSee('RESERVE-DONNE-UNIQUE')
+            ->assertDontSee('REGULIER-NON-DONNE-UNIQUE');
     }
 }

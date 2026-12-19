@@ -100,8 +100,8 @@ class AmicaleService
 
     /**
      * Choose the départs the amicale's site offers, with the optional name each is shown under and the optional special
-     * ticket price its bookings pay, and drop its cached public pages. Départs that already left are forgotten, so that
-     * choosing none for a trajet lifts its restriction again.
+     * ticket price its bookings pay, and drop its cached public pages. Départs that already left are forgotten, so
+     * an amicale never keeps an outdated départ.
      *
      * @param  array<int, array{custom_name: ?string, special_ticket_price: ?int}>  $settingsByDepartId  chosen départ id => its settings (null/blank = the départ's own name / standard price)
      */
