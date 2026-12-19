@@ -213,7 +213,7 @@
     <flux:modal wire:model.self="showDepartsModal" wire:key="amicale-departs-modal" class="w-full max-w-3xl">
         <form wire:submit="saveServedDeparts" class="space-y-6">
             <flux:heading size="lg">Départs de l'amicale</flux:heading>
-            <flux:text>Pour chaque trajet, cochez les départs proposés sur le site de l'amicale et, si besoin, le nom sous lequel ils y sont affichés et un prix spécial du billet (sans les frais de paiement). Sans prix spécial, le prix habituel du départ s'applique. Aucun départ habituel coché pour un trajet : tous ses départs habituels sont proposés. Les départs « Amicales uniquement » ne sont proposés qu'aux amicales qui les ont cochés.</flux:text>
+            <flux:text>Pour chaque trajet, cochez les départs proposés sur le site de l'amicale et, si besoin, le nom sous lequel ils y sont affichés et un prix spécial du billet (sans les frais de paiement). Sans prix spécial, le prix habituel du départ s'applique. Seuls les départs cochés sont proposés sur le site de l'amicale : un départ non coché n'y apparaît pas. Les départs « Amicales uniquement » ne sont jamais proposés sur le site principal.</flux:text>
 
             <div class="max-h-[60vh] space-y-6 overflow-y-auto pr-1">
                 @forelse ($this->departOptionsByTrajet as $trajetLabel => $departOptions)

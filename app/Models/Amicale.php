@@ -84,8 +84,8 @@ class Amicale extends Model
     }
 
     /**
-     * The départs this amicale's site offers, each with the name it is shown under (pivot custom_name).
-     * A trajet without any chosen départ is not restricted: the site offers all its départs.
+     * The départs this amicale's site offers, each with the name it is shown under (pivot custom_name) and its
+     * special ticket price. The site offers only these départs.
      */
     public function departs(): BelongsToMany
     {
@@ -93,7 +93,7 @@ class Amicale extends Model
     }
 
     /**
-     * The départs chosen for the given trajet, keyed by départ id. Empty = the trajet is not restricted.
+     * The départs chosen for the given trajet, keyed by départ id.
      *
      * @return Collection<int, Depart>
      */
@@ -112,24 +112,14 @@ class Amicale extends Model
     }
 
     /**
-     * Whether the amicale's site offers the départ, given the départs it chose for the départ's trajet. An amicale-only
-     * départ is offered only to the amicales it was given to. A regular départ is offered unless the amicale chose some
-     * regular départs of the trajet and this is not one of them: the amicale-only départs it was given never count as such a
-     * restriction.
+     * Whether the amicale's site offers the départ: only the départs the amicale was given are offered (regular or
+     * amicale-only alike), so a départ nobody chose for it never shows on its site.
      *
      * @param  Collection<int, Depart>  $chosenDepartsOfTrajet  keyed by départ id
      */
     public function offersDepart(Depart $depart, Collection $chosenDepartsOfTrajet): bool
     {
-        if ($chosenDepartsOfTrajet->has($depart->getKey())) {
-            return true;
-        }
-
-        if ($depart->isAmicaleOnly()) {
-            return false;
-        }
-
-        return $chosenDepartsOfTrajet->reject(fn (Depart $chosenDepart): bool => $chosenDepart->isAmicaleOnly())->isEmpty();
+        return $chosenDepartsOfTrajet->has($depart->getKey());
     }
 
     /**
