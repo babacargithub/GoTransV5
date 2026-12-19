@@ -94,7 +94,7 @@ class StudentBooking extends Component
     public function mount(Depart $depart): void
     {
         // An amicale's site only books the trajets that apply to it.
-        abort_if($this->amicaleOfCurrentSite()?->servesTrajet($depart->trajet) === false, 404);
+        abort_if($this->amicaleOfCurrentSite()?->servesDepart($depart) === false, 404);
 
         $this->depart = $depart;
         $this->busId = request()->integer('bus_id') ?: null;
@@ -115,6 +115,23 @@ class StudentBooking extends Component
         $normalizedCode = Str::lower(trim((string) $enteredCode));
 
         return preg_match('/^[a-z0-9_-]{1,50}$/', $normalizedCode) === 1 ? $normalizedCode : null;
+    }
+
+    /**
+     * The name the amicale chose for this départ on its site, or null when it is not on an amicale's site or kept the départ's own name.
+     */
+    #[Computed]
+    public function amicaleDepartName(): ?string
+    {
+        $amicale = $this->amicaleOfCurrentSite();
+
+        if ($amicale === null) {
+            return null;
+        }
+
+        $displayedName = $amicale->displayedDepartName($this->depart);
+
+        return $displayedName === (string) $this->depart->name ? null : $displayedName;
     }
 
     /**
@@ -183,6 +200,12 @@ class StudentBooking extends Component
     #[Computed]
     public function ticketPrice(): float
     {
+        // On an amicale's site the départ may carry a special price agreed with the amicale.
+        $specialTicketPrice = $this->amicaleOfCurrentSite()?->specialTicketPriceFor($this->depart->id);
+        if ($specialTicketPrice !== null) {
+            return (float) $specialTicketPrice;
+        }
+
         if ($this->busId !== null) {
             $selectedBus = $this->depart->buses->firstWhere('id', $this->busId);
 

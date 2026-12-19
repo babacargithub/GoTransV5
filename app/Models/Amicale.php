@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\AmicalePartnershipType;
 use Database\Factories\AmicaleFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,7 +32,9 @@ class Amicale extends Model
         'slug',
         'welcome_message',
         'logo_path',
+        'partnership_type',
         'commission_per_ticket',
+        'bonus_amount',
         'is_active',
         'user_account_id',
     ];
@@ -41,7 +45,9 @@ class Amicale extends Model
     protected function casts(): array
     {
         return [
+            'partnership_type' => AmicalePartnershipType::class,
             'commission_per_ticket' => 'integer',
+            'bonus_amount' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -77,17 +83,60 @@ class Amicale extends Model
         return $servedTrajetIds->isEmpty() ? $trajetsQuery : $trajetsQuery->whereIn('trajets.id', $servedTrajetIds);
     }
 
-    public function bookings(): HasMany
+    /**
+     * The départs this amicale's site offers, each with the name it is shown under (pivot custom_name).
+     * A trajet without any chosen départ is not restricted: the site offers all its départs.
+     */
+    public function departs(): BelongsToMany
     {
-        return $this->hasMany(Booking::class);
+        return $this->belongsToMany(Depart::class, 'amicale_depart')->withPivot('custom_name', 'special_ticket_price');
     }
 
     /**
-     * The message shown on the amicale's site: the one they chose, or the standard partnership sentence.
+     * The départs chosen for the given trajet, keyed by départ id. Empty = the trajet is not restricted.
+     *
+     * @return Collection<int, Depart>
      */
-    public function getDisplayedWelcomeMessageAttribute(): string
+    public function chosenDepartsOfTrajet(Trajet $trajet): Collection
     {
-        return $this->welcome_message ?: $this->name.' en partenariat avec Globe One Transports';
+        return $this->departs()->where('departs.trajet_id', $trajet->getKey())->get()->keyBy('id');
+    }
+
+    public function servesDepart(Depart $depart): bool
+    {
+        if (! $this->servesTrajet($depart->trajet)) {
+            return false;
+        }
+
+        $chosenDeparts = $this->chosenDepartsOfTrajet($depart->trajet);
+
+        return $chosenDeparts->isEmpty() || $chosenDeparts->has($depart->getKey());
+    }
+
+    /**
+     * The special base ticket price (FCFA, before payment fees) agreed for this départ on the amicale's site, or null
+     * when the départ keeps its standard price.
+     */
+    public function specialTicketPriceFor(int $departId): ?int
+    {
+        $specialTicketPrice = $this->departs()->whereKey($departId)->first()?->pivot->special_ticket_price;
+
+        return $specialTicketPrice === null ? null : (int) $specialTicketPrice;
+    }
+
+    /**
+     * The name the départ is shown under on this amicale's site: the custom one if set, else its own name.
+     */
+    public function displayedDepartName(Depart $depart): string
+    {
+        $customName = $this->departs()->whereKey($depart->getKey())->first()?->pivot->custom_name;
+
+        return filled($customName) ? $customName : (string) $depart->name;
+    }
+
+    public function bookings(): HasMany
+    {
+        return $this->hasMany(Booking::class);
     }
 
     /**

@@ -32,7 +32,13 @@ class CaravaneDepartsResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // On an amicale's site: only the départs it chose (if it chose any for this trajet), under its own names.
+        $amicale = $request->attributes->get('amicale');
+        $chosenDeparts = $amicale?->chosenDepartsOfTrajet($this->resource);
         $upcomingDeparts = $this->loadUpcomingDeparts();
+        if ($chosenDeparts?->isNotEmpty()) {
+            $upcomingDeparts = $upcomingDeparts->filter(fn (Depart $depart): bool => $chosenDeparts->has($depart->id))->values();
+        }
         $promotionalMessages = PromotionalMessage::all();
 
         // Every vehicle type present on this trajet's buses, id-ordered — the only vehicles
@@ -43,15 +49,16 @@ class CaravaneDepartsResource extends JsonResource
             ->unique('id')->sortBy('id')->values();
 
         return [
-            'departs' => $upcomingDeparts->map(function (Depart $depart) use ($promotionalMessages, $availableVehicules) {
+            'departs' => $upcomingDeparts->map(function (Depart $depart) use ($promotionalMessages, $availableVehicules, $chosenDeparts) {
                 $bookableBuses = $this->resolveBookableBuses($depart, $availableVehicules);
+                $specialTicketPrice = $chosenDeparts?->get($depart->id)?->pivot->special_ticket_price;
                 $promotionalMessage = $promotionalMessages->first(
                     fn (PromotionalMessage $message) => in_array($depart->id, $message->depart_ids ?? [])
                 );
 
                 return [
                     'id' => $depart->id,
-                    'name' => $depart->name,
+                    'name' => $this->displayedName($depart, $chosenDeparts),
                     'date' => $depart->date->format('Y-m-d H:i:s'),
                     // No `is_closed`/`full` fields: a full or closed départ/bus stays bookable on
                     // the website — the backend puts the customer on the waiting list instead of
@@ -59,14 +66,14 @@ class CaravaneDepartsResource extends JsonResource
                     // has already left ("is_passed") is a hard block, so that's the only
                     // availability flag the UI needs.
                     'is_passed' => $depart->isPassed(),
-                    'ticket_price' => $bookableBuses->first()?->ticket_price,
+                    'ticket_price' => $specialTicketPrice ?? $bookableBuses->first()?->ticket_price,
                     'show_promotional_message' => $promotionalMessage !== null && ! $promotionalMessage->paused,
                     'promotional_message' => $promotionalMessage?->message,
                     'buses' => $bookableBuses->map(fn (Bus $bus) => [
                         'id' => $bus->id,
                         'name' => $bus->vehicule?->name ?? 'Bus ordinaire',
                         'climatise' => (bool) $bus->vehicule?->climatise,
-                        'ticket_price' => $bus->ticket_price,
+                        'ticket_price' => $specialTicketPrice ?? $bus->ticket_price,
                         'point_departs' => $bus->pointDepartsWithSchedules(include_arret_bus: true)->values()->all(),
                     ])->values()->all(),
                 ];
@@ -104,6 +111,16 @@ class CaravaneDepartsResource extends JsonResource
         $departs->each(fn (Depart $depart) => $depart->buses->each->setRelation('depart', $depart));
 
         return $departs;
+    }
+
+    /**
+     * @param  EloquentCollection<int, Depart>|null  $chosenDeparts  the amicale's chosen départs of this trajet, if on an amicale's site
+     */
+    private function displayedName(Depart $depart, ?EloquentCollection $chosenDeparts): string
+    {
+        $customName = $chosenDeparts?->get($depart->id)?->pivot->custom_name;
+
+        return filled($customName) ? $customName : (string) $depart->name;
     }
 
     /**

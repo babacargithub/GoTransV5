@@ -18,13 +18,15 @@ class AmicaleWebsiteTest extends TestCase
         return 'http://'.$slug.'.'.config('app.public_website_domain').$path;
     }
 
-    public function test_an_active_amicale_site_shows_its_welcome_message(): void
+    public function test_an_active_amicale_site_shows_its_name_in_the_partnership_banner(): void
     {
         $amicale = Amicale::factory()->create(['slug' => 'amicale-lettres', 'name' => 'Amicale des Lettres']);
 
         $this->get($this->amicaleSiteUrl('amicale-lettres'))
             ->assertOk()
-            ->assertSee('Amicale des Lettres en partenariat avec Globe One Transports');
+            ->assertSee('En partenariat avec')
+            ->assertSee('Amicale des Lettres')
+            ->assertSee('data-globe-one-logo', false);
     }
 
     public function test_the_welcome_message_chosen_by_the_amicale_replaces_the_default_one(): void
@@ -154,5 +156,64 @@ class AmicaleWebsiteTest extends TestCase
         $this->get($this->amicaleSiteUrl('amicale-sans-logo'))
             ->assertOk()
             ->assertDontSee('data-amicale-logo', false);
+    }
+
+    private function createUpcomingDepart(Trajet $trajet, string $name): Depart
+    {
+        return Depart::create([
+            'name' => $name,
+            'date' => now()->addDays(3),
+            'trajet_id' => $trajet->id,
+            'closed' => false,
+            'locked' => false,
+            'canceled' => false,
+            'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS,
+        ]);
+    }
+
+    public function test_an_amicale_with_chosen_departs_only_lists_those_under_its_own_names(): void
+    {
+        $trajet = $this->createTrajet('Trajet-Departs');
+        $chosenDepart = $this->createUpcomingDepart($trajet, 'MATIN-CHOISI-UNIQUE');
+        $this->createUpcomingDepart($trajet, 'SOIR-ECARTE-UNIQUE');
+        $amicale = Amicale::factory()->create(['slug' => 'amicale-departs']);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$chosenDepart->id => ['custom_name' => 'Départ UGB pour AREPA', 'special_ticket_price' => null]]);
+
+        $this->get($this->amicaleSiteUrl('amicale-departs', '/caravanes/'.$trajet->slug))
+            ->assertOk()
+            ->assertSee('Départ UGB pour AREPA')
+            ->assertDontSee('MATIN-CHOISI-UNIQUE')
+            ->assertDontSee('SOIR-ECARTE-UNIQUE');
+
+        $this->get('http://'.config('app.public_website_domain').'/caravanes/'.$trajet->slug)
+            ->assertSee('MATIN-CHOISI-UNIQUE')
+            ->assertSee('SOIR-ECARTE-UNIQUE')
+            ->assertDontSee('Départ UGB pour AREPA');
+    }
+
+    public function test_a_chosen_depart_without_custom_name_keeps_its_own_name_and_a_trajet_without_chosen_departs_lists_all(): void
+    {
+        $restrictedTrajet = $this->createTrajet('Trajet-Restreint');
+        $freeTrajet = $this->createTrajet('Trajet-Libre');
+        $keptNameDepart = $this->createUpcomingDepart($restrictedTrajet, 'NOM-CONSERVE-UNIQUE');
+        $this->createUpcomingDepart($freeTrajet, 'DEPART-LIBRE-UNIQUE');
+        $amicale = Amicale::factory()->create(['slug' => 'amicale-mixte']);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$keptNameDepart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
+
+        $this->get($this->amicaleSiteUrl('amicale-mixte', '/caravanes/'.$restrictedTrajet->slug))->assertSee('NOM-CONSERVE-UNIQUE');
+        $this->get($this->amicaleSiteUrl('amicale-mixte', '/caravanes/'.$freeTrajet->slug))->assertSee('DEPART-LIBRE-UNIQUE');
+    }
+
+    public function test_booking_a_depart_the_amicale_did_not_choose_answers_404(): void
+    {
+        $trajet = $this->createTrajet('Trajet-Resa');
+        $chosenDepart = $this->createUpcomingDepart($trajet, 'CHOISI');
+        $chosenDepart->buses()->create(['name' => 'Bus', 'nombre_place' => 50, 'ticket_price' => 4000, 'gp_ticket_price' => 6000, 'closed' => false]);
+        $otherDepart = $this->createUpcomingDepart($trajet, 'AUTRE');
+        $amicale = Amicale::factory()->create(['slug' => 'amicale-resa-depart']);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$chosenDepart->id => ['custom_name' => null, 'special_ticket_price' => null]]);
+
+        $this->get($this->amicaleSiteUrl('amicale-resa-depart', '/reserver/'.$chosenDepart->id))->assertOk();
+        $this->get($this->amicaleSiteUrl('amicale-resa-depart', '/reserver/'.$otherDepart->id))->assertNotFound();
     }
 }

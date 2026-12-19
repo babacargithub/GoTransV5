@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AmicalePartnershipType;
 use App\Http\Middleware\CachePublicHtmlResponse;
 use App\Models\Amicale;
 use App\Models\User;
@@ -36,7 +37,7 @@ class AmicaleService
     /**
      * Create an amicale together with the user account its managers log in with.
      *
-     * @param  array{name: string, slug: string, welcome_message: ?string, commission_per_ticket: int}  $amicaleAttributes
+     * @param  array{name: string, slug: string, welcome_message: ?string, partnership_type: AmicalePartnershipType, commission_per_ticket: int, bonus_amount: int}  $amicaleAttributes
      * @param  array{username: string, password: string}  $accountCredentials
      * @param  array<int, int>  $servedTrajetIds  empty = the amicale's site offers every trajet
      */
@@ -69,6 +70,23 @@ class AmicaleService
     }
 
     /**
+     * Update the amicale's identity and partnership terms, keep its login account's name in step, and drop its cached
+     * public pages. The slug is deliberately not editable: it is the amicale's web address.
+     *
+     * @param  array{name: string, welcome_message: ?string, partnership_type: AmicalePartnershipType, commission_per_ticket: int, bonus_amount: int}  $amicaleAttributes
+     */
+    public function updateAmicale(Amicale $amicale, array $amicaleAttributes): void
+    {
+        DB::transaction(function () use ($amicale, $amicaleAttributes): void {
+            $amicale->update($amicaleAttributes);
+
+            $amicale->userAccount?->forceFill(['name' => $amicaleAttributes['name']])->save();
+        });
+
+        CachePublicHtmlResponse::flushAll();
+    }
+
+    /**
      * Choose the trajets the amicale's site offers (none = all of them) and drop its cached public pages.
      *
      * @param  array<int, int>  $servedTrajetIds
@@ -76,6 +94,29 @@ class AmicaleService
     public function syncServedTrajets(Amicale $amicale, array $servedTrajetIds): void
     {
         $amicale->trajets()->sync($servedTrajetIds);
+
+        CachePublicHtmlResponse::flushAll();
+    }
+
+    /**
+     * Choose the départs the amicale's site offers, with the optional name each is shown under and the optional special
+     * ticket price its bookings pay, and drop its cached public pages. Départs that already left are forgotten, so that
+     * choosing none for a trajet lifts its restriction again.
+     *
+     * @param  array<int, array{custom_name: ?string, special_ticket_price: ?int}>  $settingsByDepartId  chosen départ id => its settings (null/blank = the départ's own name / standard price)
+     */
+    public function syncServedDeparts(Amicale $amicale, array $settingsByDepartId): void
+    {
+        $pivotValues = collect($settingsByDepartId)
+            ->map(fn (array $settings): array => [
+                'custom_name' => filled($settings['custom_name'] ?? null) ? trim($settings['custom_name']) : null,
+                'special_ticket_price' => filled($settings['special_ticket_price'] ?? null) ? (int) $settings['special_ticket_price'] : null,
+            ])
+            ->all();
+
+        DB::transaction(function () use ($amicale, $pivotValues): void {
+            $amicale->departs()->sync($pivotValues);
+        });
 
         CachePublicHtmlResponse::flushAll();
     }

@@ -3,9 +3,11 @@
 namespace App\Livewire\Amicale;
 
 use App\Livewire\Amicale\Concerns\ResolvesLoggedInAmicale;
+use App\Models\Depart;
 use App\Services\AmicalePerformanceService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -30,6 +32,15 @@ class Home extends Component
     public function paidBookingsCount(): int
     {
         return app(AmicalePerformanceService::class)->countPaidBookings($this->amicale);
+    }
+
+    /**
+     * @return Collection<int, array{depart: Depart, displayed_name: string, trajet_label: string, special_ticket_price: ?int, paid_tickets_count: int}>
+     */
+    #[Computed]
+    public function plannedDeparts(): Collection
+    {
+        return app(AmicalePerformanceService::class)->getPlannedDeparts($this->amicale);
     }
 
     /**
