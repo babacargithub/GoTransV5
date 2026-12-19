@@ -221,6 +221,7 @@ class CreateDepart extends Component
             Depart::VISIBILITE_GP_CUSTOMERS_ONLY => 'Clients GP uniquement',
             Depart::VISIBILITE_ST_CUSTOMERS_ONLY => 'Clients ST uniquement',
             Depart::VISIBILITE_STAFF_ONLY => 'Personnel uniquement',
+            Depart::VISIBILITE_AMICALE_ONLY => "Membres d'amicales uniquement",
         ];
     }
 

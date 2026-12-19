@@ -94,7 +94,10 @@ class StudentBooking extends Component
     public function mount(Depart $depart): void
     {
         // An amicale's site only books the trajets that apply to it.
-        abort_if($this->amicaleOfCurrentSite()?->servesDepart($depart) === false, 404);
+        $amicaleOfCurrentSite = $this->amicaleOfCurrentSite();
+        abort_if($amicaleOfCurrentSite?->servesDepart($depart) === false, 404);
+        // A départ reserved for amicale members is never bookable from the main site.
+        abort_if($amicaleOfCurrentSite === null && $depart->isAmicaleOnly(), 404);
 
         $this->depart = $depart;
         $this->busId = request()->integer('bus_id') ?: null;

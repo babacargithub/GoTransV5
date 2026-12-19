@@ -108,9 +108,28 @@ class Amicale extends Model
             return false;
         }
 
-        $chosenDeparts = $this->chosenDepartsOfTrajet($depart->trajet);
+        return $this->offersDepart($depart, $this->chosenDepartsOfTrajet($depart->trajet));
+    }
 
-        return $chosenDeparts->isEmpty() || $chosenDeparts->has($depart->getKey());
+    /**
+     * Whether the amicale's site offers the départ, given the départs it chose for the départ's trajet. An amicale-only
+     * départ is offered only to the amicales it was given to. A regular départ is offered unless the amicale chose some
+     * regular départs of the trajet and this is not one of them: the amicale-only départs it was given never count as such a
+     * restriction.
+     *
+     * @param  Collection<int, Depart>  $chosenDepartsOfTrajet  keyed by départ id
+     */
+    public function offersDepart(Depart $depart, Collection $chosenDepartsOfTrajet): bool
+    {
+        if ($chosenDepartsOfTrajet->has($depart->getKey())) {
+            return true;
+        }
+
+        if ($depart->isAmicaleOnly()) {
+            return false;
+        }
+
+        return $chosenDepartsOfTrajet->reject(fn (Depart $chosenDepart): bool => $chosenDepart->isAmicaleOnly())->isEmpty();
     }
 
     /**

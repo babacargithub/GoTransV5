@@ -506,4 +506,22 @@ class AmicaleSpaceTest extends TestCase
 
         Livewire::actingAs($this->createUserWithPermissions([]))->test(AmicaleList::class)->assertForbidden();
     }
+
+    public function test_amicale_only_departs_can_be_given_to_an_amicale_from_the_back_office_and_show_in_its_space(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        ['user' => $accountUser, 'amicale' => $amicale] = $this->createAmicaleWithAccount();
+        $trajet = Trajet::create(['name' => 'Trajet '.uniqid(), 'departure_city' => 'DAKAR', 'arrival_city' => 'MBOUR']);
+        $amicale->trajets()->attach($trajet->id);
+        $amicaleOnlyDepart = Depart::create(['name' => 'RESERVE-AMICALE-UNIQUE', 'date' => now()->addDays(2), 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false, 'visibilite' => Depart::VISIBILITE_AMICALE_ONLY]);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditDeparts', $amicale->id)
+            ->assertSee('RESERVE-AMICALE-UNIQUE')
+            ->assertSee('Amicales uniquement')
+            ->set("departSelections.{$amicaleOnlyDepart->id}", ['enabled' => true, 'name' => null, 'price' => null])
+            ->call('saveServedDeparts');
+
+        $this->actingAs($accountUser)->get($this->amicaleSpaceUrl())->assertOk()->assertSee('RESERVE-AMICALE-UNIQUE');
+    }
 }

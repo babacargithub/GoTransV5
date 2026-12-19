@@ -23,6 +23,9 @@ class Depart extends Model
 
     const VISIBILITE_STAFF_ONLY = 4;
 
+    /** Only offered on the website of the amicales that were given the départ, never on the main site or the mobile app. */
+    const VISIBILITE_AMICALE_ONLY = 5;
+
     protected $fillable = [
         'name',
         'date',
@@ -52,6 +55,11 @@ class Depart extends Model
     public function scopeNotPassed($query)
     {
         return $query->where('date', '>=', now());
+    }
+
+    public function isAmicaleOnly(): bool
+    {
+        return (int) $this->visibilite === self::VISIBILITE_AMICALE_ONLY;
     }
 
     public function trajet(): BelongsTo
