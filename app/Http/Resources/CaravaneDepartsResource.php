@@ -35,9 +35,9 @@ class CaravaneDepartsResource extends JsonResource
         // On an amicale's site: only the départs it chose (if it chose any for this trajet), under its own names.
         $amicale = $request->attributes->get('amicale');
         $chosenDeparts = $amicale?->chosenDepartsOfTrajet($this->resource);
-        $upcomingDeparts = $this->loadUpcomingDeparts();
-        if ($chosenDeparts?->isNotEmpty()) {
-            $upcomingDeparts = $upcomingDeparts->filter(fn (Depart $depart): bool => $chosenDeparts->has($depart->id))->values();
+        $upcomingDeparts = $this->loadUpcomingDeparts($chosenDeparts?->keys()->all() ?? []);
+        if ($amicale !== null) {
+            $upcomingDeparts = $upcomingDeparts->filter(fn (Depart $depart): bool => $amicale->offersDepart($depart, $chosenDeparts))->values();
         }
         $promotionalMessages = PromotionalMessage::all();
 
@@ -90,11 +90,18 @@ class CaravaneDepartsResource extends JsonResource
      *
      * @return EloquentCollection<int, Depart>
      */
-    private function loadUpcomingDeparts(): EloquentCollection
+    /**
+     * @param  array<int, int>  $amicaleChosenDepartIds  the départs the amicale of the current site was given: only these amicale-only départs are loaded
+     */
+    private function loadUpcomingDeparts(array $amicaleChosenDepartIds = []): EloquentCollection
     {
         $departs = $this->resource->departs()
             ->where('date', '>=', now())
-            ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
+            ->where(fn ($visibleDeparts) => $visibleDeparts
+                ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
+                ->orWhere(fn ($amicaleOnlyDeparts) => $amicaleOnlyDeparts
+                    ->where('visibilite', Depart::VISIBILITE_AMICALE_ONLY)
+                    ->whereIn('id', $amicaleChosenDepartIds)))
             ->orderBy('date')
             ->with(['heuresDeparts', 'buses' => fn ($query) => $query->with(['vehicule', 'itinerary', 'heuresDeparts', 'pointDeparts.pointDep'])->withExists([
                 'seats as has_available_seat' => fn ($seatsQuery) => $seatsQuery->whereNotExists(

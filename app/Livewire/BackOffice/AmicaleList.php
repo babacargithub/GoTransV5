@@ -168,7 +168,7 @@ class AmicaleList extends Component
         return Depart::query()
             ->whereIn('trajet_id', $servedTrajets->modelKeys())
             ->notPassed()
-            ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
+            ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY, Depart::VISIBILITE_AMICALE_ONLY])
             ->orderBy('date')
             ->get()
             ->groupBy('trajet_id')

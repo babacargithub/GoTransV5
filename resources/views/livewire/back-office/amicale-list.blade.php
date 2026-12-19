@@ -213,7 +213,7 @@
     <flux:modal wire:model.self="showDepartsModal" wire:key="amicale-departs-modal" class="w-full max-w-3xl">
         <form wire:submit="saveServedDeparts" class="space-y-6">
             <flux:heading size="lg">Départs de l'amicale</flux:heading>
-            <flux:text>Pour chaque trajet, cochez les départs proposés sur le site de l'amicale et, si besoin, le nom sous lequel ils y sont affichés et un prix spécial du billet (sans les frais de paiement). Sans prix spécial, le prix habituel du départ s'applique. Aucun départ coché pour un trajet : tous ses départs sont proposés.</flux:text>
+            <flux:text>Pour chaque trajet, cochez les départs proposés sur le site de l'amicale et, si besoin, le nom sous lequel ils y sont affichés et un prix spécial du billet (sans les frais de paiement). Sans prix spécial, le prix habituel du départ s'applique. Aucun départ habituel coché pour un trajet : tous ses départs habituels sont proposés. Les départs « Amicales uniquement » ne sont proposés qu'aux amicales qui les ont cochés.</flux:text>
 
             <div class="max-h-[60vh] space-y-6 overflow-y-auto pr-1">
                 @forelse ($this->departOptionsByTrajet as $trajetLabel => $departOptions)
@@ -223,6 +223,9 @@
                         @foreach ($departOptions as $departOption)
                             <div class="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 sm:flex-row sm:items-center dark:border-zinc-700" wire:key="depart-option-{{ $departOption->id }}">
                                 <flux:checkbox wire:model.live="departSelections.{{ $departOption->id }}.enabled" :label="$departOption->name" class="sm:w-1/2" />
+                                @if ($departOption->isAmicaleOnly())
+                                    <flux:badge color="amber" size="sm">Amicales uniquement</flux:badge>
+                                @endif
                                 @if ($departSelections[$departOption->id]['enabled'] ?? false)
                                     <div class="flex flex-col gap-2 sm:w-1/2">
                                         <flux:input wire:model="departSelections.{{ $departOption->id }}.name" placeholder="Nom affiché sur le site de l'amicale (optionnel)" />

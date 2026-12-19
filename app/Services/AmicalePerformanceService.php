@@ -65,16 +65,19 @@ class AmicalePerformanceService
     {
         $servedTrajets = $amicale->limitToServedTrajets(Trajet::query()->publiclyVisible())->get();
         $chosenDeparts = $amicale->departs()->get()->keyBy('id');
-        $restrictedTrajetIds = $chosenDeparts->pluck('trajet_id')->unique();
 
         $paidTicketsCountByDepartId = $this->bookingsOf($amicale)->where('paye', true)->selectRaw('depart_id, count(*) as paid_tickets_count')->groupBy('depart_id')->pluck('paid_tickets_count', 'depart_id');
 
         return Depart::query()
             ->whereIn('trajet_id', $servedTrajets->modelKeys())
             ->notPassed()
-            ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
+            ->where(fn ($visibleDeparts) => $visibleDeparts
+                ->whereIn('visibilite', [Depart::VISIBILITE_ALL_CUSTOMERS, Depart::VISIBILITE_ST_CUSTOMERS_ONLY])
+                ->orWhere(fn ($amicaleOnlyDeparts) => $amicaleOnlyDeparts
+                    ->where('visibilite', Depart::VISIBILITE_AMICALE_ONLY)
+                    ->whereIn('id', $chosenDeparts->keys())))
             ->get()
-            ->filter(fn (Depart $depart): bool => ! $restrictedTrajetIds->contains($depart->trajet_id) || $chosenDeparts->has($depart->id))
+            ->filter(fn (Depart $depart): bool => $amicale->offersDepart($depart, $chosenDeparts->where('trajet_id', $depart->trajet_id)))
             ->map(function (Depart $depart) use ($chosenDeparts, $servedTrajets, $paidTicketsCountByDepartId): array {
                 $customName = $chosenDeparts->get($depart->id)?->pivot->custom_name;
                 $trajet = $servedTrajets->firstWhere('id', $depart->trajet_id);
