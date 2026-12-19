@@ -157,6 +157,13 @@
                                 <flux:menu.separator />
                                 <flux:menu.group heading="Exporter les réservations">
                                     <flux:menu.item
+                                        icon="clipboard-document"
+                                        class="py-2 [&_[data-flux-menu-item-icon]]:!text-sky-500"
+                                        wire:click="openContactExport({{ $depart['id'] }})"
+                                    >
+                                        Format de contact
+                                    </flux:menu.item>
+                                    <flux:menu.item
                                         icon="document-text"
                                         class="py-2 [&_[data-flux-menu-item-icon]]:!text-emerald-600"
                                         :href="route('back-office.departs.bookings-export', ['depart' => $depart['id'], 'paye' => 1, 'format' => 'pdf'])"
@@ -675,4 +682,6 @@
             </div>
         </div>
     </flux:modal>
+
+    @include('livewire.back-office.partials.contact-export-modal')
 </div>

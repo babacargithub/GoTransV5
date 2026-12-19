@@ -11,6 +11,7 @@ use App\Models\Depart;
 use App\Models\DepartCostReport;
 use App\Models\Trajet;
 use App\Services\BusService;
+use App\Services\ContactExportService;
 use App\Services\DepartFeedbackService;
 use App\Services\WaitingCustomerService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -71,6 +72,25 @@ class DepartList extends Component
     public bool $showWaitingCustomersModal = false;
 
     public ?int $waitingCustomersDepartId = null;
+
+    public bool $showContactExportModal = false;
+
+    public ?int $contactExportDepartId = null;
+
+    /**
+     * When set, the contact export is scoped to a single bus of the départ
+     * instead of every customer of the départ.
+     */
+    public ?int $contactExportBusId = null;
+
+    /**
+     * Point de départ ids currently checked in the contact export filter.
+     * Starts with every option checked so the full list is ready to copy
+     * immediately; the user narrows it down by unchecking some.
+     *
+     * @var array<int, int>
+     */
+    public array $contactExportSelectedPointDepIds = [];
 
     public bool $showBusSeatsModal = false;
 
@@ -277,6 +297,83 @@ class DepartList extends Component
     {
         $this->showWaitingCustomersModal = false;
         $this->waitingCustomersDepartId = null;
+    }
+
+    /**
+     * Open the shared "Format de contact" dialog for a whole départ, or — when
+     * $busId is given — a single bus of that départ (mirrors openBookingsRepartition).
+     */
+    public function openContactExport(int $departId, ?int $busId = null): void
+    {
+        $this->contactExportDepartId = $departId;
+        $this->contactExportBusId = $busId;
+        unset($this->contactExportPointDepOptions);
+        $this->contactExportSelectedPointDepIds = collect($this->contactExportPointDepOptions)->pluck('id')->all();
+        $this->showContactExportModal = true;
+    }
+
+    public function closeContactExport(): void
+    {
+        $this->showContactExportModal = false;
+        $this->contactExportDepartId = null;
+        $this->contactExportBusId = null;
+        $this->contactExportSelectedPointDepIds = [];
+    }
+
+    public function contactExportLabel(): ?string
+    {
+        if ($this->contactExportDepartId === null) {
+            return null;
+        }
+
+        $label = Depart::findOrFail($this->contactExportDepartId)->identifier(with_trajet_prefix: true);
+
+        if ($this->contactExportBusId !== null) {
+            $label .= ' — '.Bus::findOrFail($this->contactExportBusId)->name;
+        }
+
+        return $label;
+    }
+
+    /**
+     * Point de départ filter options for the open contact export dialog,
+     * straight from ContactExportService.
+     *
+     * @return array<int, array{id: int, name: string, bookingsCount: int}>
+     */
+    #[Computed]
+    public function contactExportPointDepOptions(): array
+    {
+        if ($this->contactExportDepartId === null) {
+            return [];
+        }
+
+        return app(ContactExportService::class)->pointDepFilterOptions($this->contactExportDepartId, $this->contactExportBusId);
+    }
+
+    /**
+     * Distinct customer phone numbers for the checked point de départs, ready
+     * to be joined into the clipboard text.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function contactExportPhoneNumbers(): array
+    {
+        if ($this->contactExportDepartId === null) {
+            return [];
+        }
+
+        return app(ContactExportService::class)->phoneNumbers(
+            $this->contactExportDepartId,
+            $this->contactExportBusId,
+            $this->contactExportSelectedPointDepIds,
+        );
+    }
+
+    public function contactExportFormattedText(): string
+    {
+        return implode(',', $this->contactExportPhoneNumbers);
     }
 
     public function openBookingsRepartition(int $departId, ?int $busId = null): void

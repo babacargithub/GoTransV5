@@ -4,6 +4,7 @@ namespace Tests\Feature\BackOffice;
 
 use App\Enums\BookingTransferType;
 use App\Livewire\BackOffice\DepartList;
+use App\Models\Booking;
 use App\Models\BookingTransfer;
 use App\Models\Bus;
 use App\Models\BusSeat;
@@ -765,6 +766,112 @@ class DepartListPageTest extends TestCase
         ]);
         $component->call('openBookingsRepartition', $depart->id, $otherBus->id)
             ->assertCount('bookingsRepartitionRows', 0);
+    }
+
+    public function test_the_format_de_contact_dialog_lists_the_customers_phone_number_for_the_depart(): void
+    {
+        ['depart' => $depart, 'customer' => $customer] = $this->createUpcomingDepartWithOnePaidSeatedPassenger();
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openContactExport', $depart->id)
+            ->assertSet('showContactExportModal', true);
+
+        $phoneSuffix = substr((string) $customer->phone_number, -9);
+        $this->assertSame([$phoneSuffix], $component->get('contactExportPhoneNumbers'));
+        $component->assertSee($phoneSuffix);
+    }
+
+    public function test_the_format_de_contact_dialog_can_be_scoped_to_a_single_bus(): void
+    {
+        ['depart' => $depart, 'bus' => $bus, 'customer' => $customer] = $this->createUpcomingDepartWithOnePaidSeatedPassenger();
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openContactExport', $depart->id, $bus->id)
+            ->assertSet('contactExportBusId', $bus->id);
+
+        $this->assertSame([substr((string) $customer->phone_number, -9)], $component->get('contactExportPhoneNumbers'));
+
+        // Scoping to another (empty) bus of the same départ yields no numbers.
+        $otherBus = $depart->buses()->create([
+            'name' => 'Bus Vide',
+            'nombre_place' => 5,
+            'ticket_price' => 3550,
+            'gp_ticket_price' => 6000,
+            'closed' => false,
+        ]);
+
+        $component->call('openContactExport', $depart->id, $otherBus->id)
+            ->assertCount('contactExportPhoneNumbers', 0);
+    }
+
+    public function test_unchecking_a_point_de_depart_narrows_the_numbers_to_the_remaining_ones(): void
+    {
+        $trajet = Trajet::query()->has('pointDeps', '>=', 2)->has('destinations')->firstOrFail();
+        [$firstPointDep, $secondPointDep] = $trajet->pointDeps()->take(2)->get()->all();
+        $destination = $trajet->destinations()->firstOrFail();
+
+        $depart = Depart::create([
+            'name' => 'DEPART CONTACTS '.uniqid(),
+            'date' => now()->addDays(3),
+            'trajet_id' => $trajet->id,
+            'closed' => false,
+            'locked' => false,
+            'canceled' => false,
+        ]);
+
+        $bus = $depart->buses()->create([
+            'name' => 'Bus Contacts',
+            'nombre_place' => 57,
+            'ticket_price' => 3550,
+            'gp_ticket_price' => 6000,
+            'closed' => false,
+        ]);
+
+        $firstCustomer = Customer::create(['prenom' => 'premier', 'nom' => 'client', 'phone_number' => 770000001]);
+        $secondCustomer = Customer::create(['prenom' => 'second', 'nom' => 'client', 'phone_number' => 770000002]);
+
+        Booking::create([
+            'customer_id' => $firstCustomer->id,
+            'depart_id' => $depart->id,
+            'bus_id' => $bus->id,
+            'point_dep_id' => $firstPointDep->id,
+            'destination_id' => $destination->id,
+            'paye' => false,
+        ]);
+        Booking::create([
+            'customer_id' => $secondCustomer->id,
+            'depart_id' => $depart->id,
+            'bus_id' => $bus->id,
+            'point_dep_id' => $secondPointDep->id,
+            'destination_id' => $destination->id,
+            'paye' => false,
+        ]);
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openContactExport', $depart->id)
+            ->assertCount('contactExportSelectedPointDepIds', 2);
+
+        $this->assertEqualsCanonicalizing(['770000001', '770000002'], $component->get('contactExportPhoneNumbers'));
+
+        $component->set('contactExportSelectedPointDepIds', [$firstPointDep->id])
+            ->assertSet('contactExportPhoneNumbers', ['770000001']);
+    }
+
+    public function test_the_depart_and_bus_menus_wire_the_format_de_contact_action(): void
+    {
+        $depart = $this->createUpcomingDepartWithBus();
+        $bus = $depart->buses()->firstOrFail();
+
+        $response = $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.departs.index'));
+
+        $response->assertOk();
+        $response->assertSee('Format de contact');
+        $response->assertSee('openContactExport('.$depart->id.')', false);
+        $response->assertSee('openContactExport('.$depart->id.', '.$bus->id.')', false);
     }
 
     public function test_the_schedule_management_dialog_opens_on_the_given_bus_scope(): void
