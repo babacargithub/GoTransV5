@@ -12,7 +12,7 @@
 <div class="max-w-2xl mx-auto px-4 py-10 text-brand-navy">
     <h1 class="text-3xl font-bold">Ma réservation</h1>
     @if ($depart)
-        <p class="mt-1 text-lg">{{ $depart->name }}</p>
+        <p class="mt-1 text-lg">{{ $this->departDisplayName }}</p>
         @if ($departDate)
             <p class="text-sm text-muted-foreground">{{ ucfirst($departDate->translatedFormat('l j F Y')) }}</p>
         @endif

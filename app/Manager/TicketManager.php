@@ -46,6 +46,8 @@ class TicketManager
             \is_request_for_gp_customers() || $booking->is_for_gp,
             $paymentMethod,
             $isForCheckout,
+            // A booking made on an amicale's site pays the special price agreed for its départ, if any.
+            $booking->amicale?->specialTicketPriceFor($booking->depart_id),
         );
     }
 
@@ -53,11 +55,12 @@ class TicketManager
      * Calculates the ticket price (base price + applicable fees) for a bus, optionally boarding at a
      * specific point_dep. This is the single source of pricing logic, shared by calculateTicketPriceForBooking
      * (a real booking) and anywhere else that needs to show a price ahead of booking (e.g. a departs search),
-     * where there is no Booking yet.
+     * where there is no Booking yet. A base price override (e.g. an amicale's special price) replaces the resolved
+     * base price; payment fees still apply on top of it.
      */
-    public function calculateTicketPrice(Bus $bus, ?PointDep $pointDep = null, bool $forGp = false, $paymentMethod = null, bool $isForCheckout = true): int
+    public function calculateTicketPrice(Bus $bus, ?PointDep $pointDep = null, bool $forGp = false, $paymentMethod = null, bool $isForCheckout = true, ?int $baseTicketPriceOverride = null): int
     {
-        $price = $this->resolveBaseTicketPrice($bus, $pointDep, $forGp);
+        $price = $baseTicketPriceOverride ?? $this->resolveBaseTicketPrice($bus, $pointDep, $forGp);
 
         if ($forGp) {
             return $price + ($isForCheckout ? $price * self::WAVE_FEES : 0);

@@ -4,21 +4,46 @@
         <flux:text class="mt-1">Bienvenue dans l'espace de votre amicale.</flux:text>
     </div>
 
-    <div class="rounded-xl bg-brand-navy p-5 text-center text-white sm:p-6">
-        <div class="text-sm text-white/80">Solde de votre amicale</div>
-        <div class="mt-2 text-4xl font-bold sm:text-5xl">{{ number_format($this->balance, 0, ',', ' ') }} <span class="text-2xl font-medium">FCFA</span></div>
-        <div class="mt-5 grid grid-cols-2 divide-x divide-white/20 border-t border-white/20 pt-4 text-sm">
-            <div class="px-1">
-                <div class="text-xs text-white/70 sm:text-sm">Billets payés</div>
-                <div class="mt-1 font-semibold">{{ number_format($this->paidBookingsCount, 0, ',', ' ') }}</div>
+    @php($partnershipType = $this->amicale->partnership_type)
+
+    @if ($partnershipType->earnsReward())
+        <div class="rounded-xl bg-brand-navy p-5 text-center text-white sm:p-6">
+            <div class="text-sm text-white/80">Solde de votre amicale</div>
+            <div class="mt-2 text-4xl font-bold sm:text-5xl">{{ number_format($this->balance, 0, ',', ' ') }} <span class="text-2xl font-medium">FCFA</span></div>
+            <div class="mt-5 grid grid-cols-2 divide-x divide-white/20 border-t border-white/20 pt-4 text-sm">
+                <div class="px-1">
+                    <div class="text-xs text-white/70 sm:text-sm">Billets payés</div>
+                    <div class="mt-1 font-semibold">{{ number_format($this->paidBookingsCount, 0, ',', ' ') }}</div>
+                </div>
+                <div class="px-1">
+                    @if ($partnershipType === \App\Enums\AmicalePartnershipType::Commission)
+                        <div class="text-xs text-white/70 sm:text-sm">Commission par billet</div>
+                        <div class="mt-1 font-semibold">{{ number_format($this->amicale->commission_per_ticket, 0, ',', ' ') }} FCFA</div>
+                    @else
+                        <div class="text-xs text-white/70 sm:text-sm">Partenariat</div>
+                        <div class="mt-1 font-semibold">{{ $partnershipType->label() }}</div>
+                    @endif
+                </div>
             </div>
-            <div class="px-1">
-                <div class="text-xs text-white/70 sm:text-sm">Commission par billet</div>
-                <div class="mt-1 font-semibold">{{ number_format($this->amicale->commission_per_ticket, 0, ',', ' ') }} FCFA</div>
+            @if ($partnershipType === \App\Enums\AmicalePartnershipType::Commission)
+                <div class="mt-3 text-xs text-white/70">Seuls les billets payés sont comptés.</div>
+            @endif
+        </div>
+    @else
+        <div class="rounded-xl bg-brand-navy p-5 text-center text-white sm:p-6">
+            <div class="text-sm text-white/80">Les voyages de vos membres</div>
+            <div class="mt-4 grid grid-cols-2 divide-x divide-white/20 text-sm">
+                <div class="px-1">
+                    <div class="text-xs text-white/70 sm:text-sm">Réservations</div>
+                    <div class="mt-1 text-3xl font-bold">{{ number_format($this->bookings->total(), 0, ',', ' ') }}</div>
+                </div>
+                <div class="px-1">
+                    <div class="text-xs text-white/70 sm:text-sm">Billets payés</div>
+                    <div class="mt-1 text-3xl font-bold">{{ number_format($this->paidBookingsCount, 0, ',', ' ') }}</div>
+                </div>
             </div>
         </div>
-        <div class="mt-3 text-xs text-white/70">Seuls les billets payés sont comptés.</div>
-    </div>
+    @endif
 
     <div
         class="rounded-xl border border-brand-sky/30 p-4 text-center"
@@ -66,14 +91,40 @@
     </div>
 
     <div class="space-y-3">
-        <flux:heading size="lg" level="2">Réservations de vos membres</flux:heading>
+        <h2 class="inline-block rounded-xl bg-brand-sky-deep px-4 py-2 text-lg font-bold text-white shadow-sm sm:text-xl">Départs programmés</h2>
+
+        @forelse ($this->plannedDeparts as $plannedDepart)
+            <div wire:key="amicale-planned-depart-{{ $plannedDepart['depart']->id }}" class="rounded-xl border border-brand-sky/30 p-4">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="font-semibold">{{ $plannedDepart['displayed_name'] }}</div>
+                    <flux:badge color="sky">{{ $plannedDepart['paid_tickets_count'] }} {{ $plannedDepart['paid_tickets_count'] > 1 ? 'billets payés' : 'billet payé' }}</flux:badge>
+                </div>
+                <div class="mt-1 text-sm text-zinc-600">{{ $plannedDepart['trajet_label'] }}</div>
+                @if ($plannedDepart['special_ticket_price'] !== null)
+                    <div class="mt-1 text-sm font-semibold text-brand-navy">Prix spécial : {{ number_format($plannedDepart['special_ticket_price'], 0, ',', ' ') }} FCFA</div>
+                @endif
+                <div class="mt-1 text-xs text-zinc-500">{{ ucfirst($plannedDepart['depart']->date->locale('fr')->translatedFormat('l j F Y \à H\hi')) }}</div>
+            </div>
+        @empty
+            <flux:text>Aucun départ programmé pour le moment.</flux:text>
+        @endforelse
+    </div>
+
+    <div class="space-y-3">
+        <h2 class="inline-block rounded-xl bg-brand-sky-deep px-4 py-2 text-lg font-bold text-white shadow-sm sm:text-xl">Réservations de vos membres</h2>
 
         @forelse ($this->bookings as $booking)
             <div wire:key="amicale-booking-{{ $booking->id }}" class="rounded-xl border border-brand-sky/30 p-4">
                 <div class="flex items-start justify-between gap-3">
                     <div class="font-semibold">{{ $booking->customer->full_name }}</div>
                     @if ($booking->paye)
-                        <flux:badge color="green">Payé · {{ number_format($this->amicale->commission_per_ticket, 0, ',', ' ') }} FCFA</flux:badge>
+                        <flux:badge color="green">
+                            @if ($partnershipType === \App\Enums\AmicalePartnershipType::Commission)
+                                Commission {{ number_format($this->amicale->commission_per_ticket, 0, ',', ' ') }} FCFA
+                            @else
+                                Payé
+                            @endif
+                        </flux:badge>
                     @else
                         <flux:badge color="zinc">Non payé</flux:badge>
                     @endif

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Amicale;
 
+use App\Enums\AmicalePartnershipType;
 use App\Enums\PermissionName;
 use App\Livewire\Amicale\Home;
 use App\Livewire\Auth\Login;
@@ -9,8 +10,10 @@ use App\Livewire\BackOffice\AmicaleList;
 use App\Models\Ambassador;
 use App\Models\Amicale;
 use App\Models\Booking;
+use App\Models\Depart;
 use App\Models\Trajet;
 use App\Models\User;
+use App\Services\AmicaleService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -322,5 +325,185 @@ class AmicaleSpaceTest extends TestCase
             ->assertHasErrors('logoUpload');
 
         $this->assertNull($amicale->fresh()->logo_path);
+    }
+
+    public function test_the_departs_of_an_amicale_and_their_custom_names_can_be_changed_from_the_back_office(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        $amicale = Amicale::factory()->create();
+        $trajet = Trajet::create(['name' => 'Trajet '.uniqid(), 'departure_city' => 'DAKAR', 'arrival_city' => 'MBOUR']);
+        $amicale->trajets()->attach($trajet->id);
+        $makeDepart = fn (): Depart => Depart::create(['name' => 'D'.uniqid(), 'date' => now()->addDays(2), 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false, 'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS]);
+        $chosenDepart = $makeDepart();
+        $otherDepart = $makeDepart();
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditDeparts', $amicale->id)
+            ->set("departSelections.{$chosenDepart->id}", ['enabled' => true, 'name' => 'Départ pour AREPA', 'price' => 3000])
+            ->set("departSelections.{$otherDepart->id}", ['enabled' => false, 'name' => 'ignoré'])
+            ->call('saveServedDeparts')
+            ->assertHasNoErrors();
+
+        $savedDeparts = $amicale->departs()->get();
+        $this->assertSame([$chosenDepart->id], $savedDeparts->pluck('id')->all());
+        $this->assertSame('Départ pour AREPA', $savedDeparts->first()->pivot->custom_name);
+        $this->assertSame(3000, $savedDeparts->first()->pivot->special_ticket_price);
+    }
+
+    // ---------------------------------------------------------------- partnership types
+
+    public function test_a_commission_amicale_sees_its_balance_and_commission(): void
+    {
+        ['user' => $user, 'amicale' => $amicale] = $this->createAmicaleWithAccount(['commission_per_ticket' => 300]);
+        $this->createBookingOfAmicale($amicale);
+        $this->createBookingOfAmicale($amicale);
+
+        $this->actingAs($user)->get($this->amicaleSpaceUrl())
+            ->assertOk()
+            ->assertSee('Solde de votre amicale')
+            ->assertSee('600')
+            ->assertSee('Commission par billet');
+    }
+
+    public function test_a_bonus_amicale_balance_is_its_fixed_bonus_whatever_the_tickets_sold(): void
+    {
+        ['user' => $user, 'amicale' => $amicale] = $this->createAmicaleWithAccount(['partnership_type' => AmicalePartnershipType::Bonus, 'commission_per_ticket' => 0, 'bonus_amount' => 50000]);
+        $this->createBookingOfAmicale($amicale);
+
+        $this->actingAs($user)->get($this->amicaleSpaceUrl())
+            ->assertOk()
+            ->assertSee('Solde de votre amicale')
+            ->assertSee('50 000')
+            ->assertDontSee('Commission par billet');
+    }
+
+    public function test_an_amicale_with_better_conditions_only_sees_counts_and_no_balance(): void
+    {
+        ['user' => $user, 'amicale' => $amicale] = $this->createAmicaleWithAccount(['partnership_type' => AmicalePartnershipType::BetterConditions, 'commission_per_ticket' => 0]);
+        $this->createBookingOfAmicale($amicale);
+        $this->createBookingOfAmicale($amicale, isPaid: false);
+
+        $this->actingAs($user)->get($this->amicaleSpaceUrl())
+            ->assertOk()
+            ->assertDontSee('Solde de votre amicale')
+            ->assertDontSee('FCFA')
+            ->assertSee('Réservations')
+            ->assertSee('Billets payés');
+    }
+
+    public function test_the_amicale_space_lists_its_planned_departs_under_their_custom_names(): void
+    {
+        ['user' => $user, 'amicale' => $amicale] = $this->createAmicaleWithAccount();
+        $trajet = Trajet::create(['name' => 'Trajet '.uniqid(), 'departure_city' => 'DAKAR', 'arrival_city' => 'MBOUR']);
+        $makeDepart = fn (string $name, int $daysFromNow): Depart => Depart::create(['name' => $name, 'date' => now()->addDays($daysFromNow), 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false, 'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS]);
+        $chosenDepart = $makeDepart('DEPART-CHOISI-UNIQUE', 2);
+        $makeDepart('DEPART-ECARTE-UNIQUE', 3);
+        $makeDepart('DEPART-PASSE-UNIQUE', -2);
+        app(AmicaleService::class)->syncServedDeparts($amicale, [$chosenDepart->id => ['custom_name' => 'Départ pour AREPA', 'special_ticket_price' => null]]);
+
+        $this->actingAs($user)->get($this->amicaleSpaceUrl())
+            ->assertOk()
+            ->assertSee('Départs programmés')
+            ->assertSee('Départ pour AREPA')
+            ->assertDontSee('DEPART-ECARTE-UNIQUE')
+            ->assertDontSee('DEPART-PASSE-UNIQUE');
+    }
+
+    public function test_a_back_office_user_creates_a_bonus_amicale_without_commission(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->set('amicaleName', 'Amicale Bonus')
+            ->set('amicaleSlug', 'amicale-bonus')
+            ->set('partnershipType', 'bonus')
+            ->set('bonusAmount', 75000)
+            ->set('accountUsername', 'amicale.bonus')
+            ->set('accountPassword', 'un-mot-de-passe')
+            ->call('saveAmicale')
+            ->assertHasNoErrors();
+
+        $amicale = Amicale::where('slug', 'amicale-bonus')->firstOrFail();
+        $this->assertSame(AmicalePartnershipType::Bonus, $amicale->partnership_type);
+        $this->assertSame(75000, $amicale->bonus_amount);
+        $this->assertSame(0, $amicale->commission_per_ticket);
+    }
+
+    public function test_the_amount_matching_the_partnership_type_is_required_when_creating_an_amicale(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+
+        foreach (['commission' => 'commissionPerTicket', 'bonus' => 'bonusAmount'] as $partnershipType => $requiredField) {
+            Livewire::actingAs($staffUser)->test(AmicaleList::class)
+                ->set('amicaleName', 'Amicale X')
+                ->set('amicaleSlug', 'amicale-x-'.$partnershipType)
+                ->set('partnershipType', $partnershipType)
+                ->set('accountUsername', 'amicale.x.'.$partnershipType)
+                ->set('accountPassword', 'un-mot-de-passe')
+                ->call('saveAmicale')
+                ->assertHasErrors($requiredField);
+        }
+    }
+
+    public function test_an_invalid_special_ticket_price_is_refused(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        $amicale = Amicale::factory()->create();
+        $trajet = Trajet::create(['name' => 'Trajet '.uniqid(), 'departure_city' => 'DAKAR', 'arrival_city' => 'MBOUR']);
+        $amicale->trajets()->attach($trajet->id);
+        $depart = Depart::create(['name' => 'D'.uniqid(), 'date' => now()->addDays(2), 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false, 'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS]);
+
+        foreach ([0, -500, 'abc', 100001] as $refusedPrice) {
+            Livewire::actingAs($staffUser)->test(AmicaleList::class)
+                ->call('openEditDeparts', $amicale->id)
+                ->set("departSelections.{$depart->id}", ['enabled' => true, 'name' => null, 'price' => $refusedPrice])
+                ->call('saveServedDeparts')
+                ->assertHasErrors("departSelections.{$depart->id}.price");
+        }
+
+        $this->assertSame(0, $amicale->departs()->count());
+    }
+
+    public function test_a_back_office_user_edits_an_amicale_and_its_partnership_terms(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        ['user' => $accountUser, 'amicale' => $amicale] = $this->createAmicaleWithAccount(['slug' => 'amicale-a-modifier']);
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditAmicale', $amicale->id)
+            ->assertSet('editAmicaleName', $amicale->name)
+            ->assertSet('editCommissionPerTicket', 200)
+            ->set('editAmicaleName', 'Nouvelle Amicale')
+            ->set('editWelcomeMessage', 'Bienvenue !')
+            ->set('editPartnershipType', 'bonus')
+            ->set('editBonusAmount', 40000)
+            ->call('saveEditedAmicale')
+            ->assertHasNoErrors();
+
+        $amicale->refresh();
+        $this->assertSame('Nouvelle Amicale', $amicale->name);
+        $this->assertSame('Bienvenue !', $amicale->welcome_message);
+        $this->assertSame(AmicalePartnershipType::Bonus, $amicale->partnership_type);
+        $this->assertSame(40000, $amicale->bonus_amount);
+        $this->assertSame(0, $amicale->commission_per_ticket);
+        $this->assertSame('amicale-a-modifier', $amicale->slug);
+        $this->assertSame('Nouvelle Amicale', $accountUser->fresh()->name);
+    }
+
+    public function test_editing_an_amicale_requires_the_amount_of_its_partnership_type_and_the_permission(): void
+    {
+        $staffUser = $this->createUserWithPermissions([PermissionName::ManageAmicales->value]);
+        $amicale = Amicale::factory()->create();
+
+        Livewire::actingAs($staffUser)->test(AmicaleList::class)
+            ->call('openEditAmicale', $amicale->id)
+            ->set('editPartnershipType', 'bonus')
+            ->set('editBonusAmount', null)
+            ->call('saveEditedAmicale')
+            ->assertHasErrors('editBonusAmount');
+
+        $this->assertSame(AmicalePartnershipType::Commission, $amicale->fresh()->partnership_type);
+
+        Livewire::actingAs($this->createUserWithPermissions([]))->test(AmicaleList::class)->assertForbidden();
     }
 }

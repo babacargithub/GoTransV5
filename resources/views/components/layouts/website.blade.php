@@ -77,10 +77,7 @@
 
     <header class="bg-brand-cyan text-brand-navy">
         <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
-            <a href="{{ route('website.home') }}" class="flex items-center gap-3 font-bold text-lg" rel="home">
-                @if (isset($currentAmicale) && $currentAmicale->logo_url)
-                    <img src="{{ $currentAmicale->logo_url }}" alt="Logo {{ $currentAmicale->name }}" class="h-10 w-auto max-w-32 rounded object-contain" data-amicale-logo>
-                @endif
+            <a href="{{ route('website.home') }}" class="font-bold text-lg" rel="home">
                 {{ $siteName }}
             </a>
 
@@ -108,9 +105,21 @@
     </header>
 
     @isset($currentAmicale)
-        <div class="bg-brand-navy px-4 py-2 text-center text-sm font-semibold text-brand-white" data-amicale-welcome>
-            {{ $currentAmicale->displayedWelcomeMessage }}
-        </div>
+        {{-- Partnership banner of an amicale's site: [amicale logo] En partenariat avec [Globe One logo], then the amicale's name. --}}
+        <section class="border-b-4 border-brand-navy bg-brand-cyan/10 px-4 py-6 text-center text-brand-navy" data-amicale-welcome aria-label="Partenariat">
+            <div class="mx-auto flex max-w-3xl items-center justify-center gap-3 sm:gap-6">
+                @if ($currentAmicale->logo_url)
+                    <img src="{{ $currentAmicale->logo_url }}" alt="Logo {{ $currentAmicale->name }}" class="h-20 w-20 shrink-0 rounded-xl bg-white object-contain p-1 shadow-sm sm:h-28 sm:w-28" data-amicale-logo>
+                @endif
+                <p class="text-sm font-semibold uppercase tracking-wide sm:text-lg">En partenariat avec</p>
+                <img src="{{ asset('favicons/apple-touch-icon.png') }}" alt="Logo Globe One Transport" class="h-20 w-20 shrink-0 rounded-full object-contain shadow-sm sm:h-28 sm:w-28" data-globe-one-logo>
+            </div>
+
+            <p class="mt-4 text-2xl font-extrabold sm:text-4xl">{{ $currentAmicale->name }}</p>
+            @if ($currentAmicale->welcome_message)
+                <p class="mx-auto mt-2 max-w-2xl text-base font-medium sm:text-lg">{{ $currentAmicale->welcome_message }}</p>
+            @endif
+        </section>
     @endisset
 
     <main id="contenu-principal" class="flex-1">

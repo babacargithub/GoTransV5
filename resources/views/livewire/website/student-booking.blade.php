@@ -19,6 +19,9 @@
 
     <header class="mb-8">
         <h1 class="text-3xl font-bold">Réserver — {{ $routeLabel }}</h1>
+        @if ($this->amicaleDepartName)
+            <p class="mt-1 text-lg font-semibold">{{ $this->amicaleDepartName }}</p>
+        @endif
         <p class="mt-1 text-lg">{{ ucfirst($departDate->translatedFormat('l j F Y')) }}</p>
         @if ($ticketPrice > 0)
             <p class="mt-1 text-sm text-muted-foreground">

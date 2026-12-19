@@ -60,6 +60,7 @@ class BookingGroupShow extends Component
             ->with([
                 'customer',
                 'depart.heuresDeparts',
+                'amicale',
                 'bus.heuresDeparts',
                 'point_dep',
                 'destination',
@@ -68,6 +69,22 @@ class BookingGroupShow extends Component
             ])
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * The départ's name as the customer saw it when booking: the amicale's own name for it if the booking was made on an amicale's site.
+     */
+    #[Computed]
+    public function departDisplayName(): string
+    {
+        $firstBooking = $this->bookings->first();
+        $depart = $firstBooking?->depart;
+
+        if ($depart === null) {
+            return '';
+        }
+
+        return $firstBooking->amicale?->displayedDepartName($depart) ?? (string) $depart->name;
     }
 
     #[Computed]
