@@ -2,6 +2,7 @@
 
 namespace App\Observers;
 
+use App\Jobs\SyncCustomerTagsJob;
 use App\Models\Booking;
 use App\Services\FreeTicketService;
 use App\Services\NotificationService;
@@ -18,7 +19,7 @@ class BookingObserver
         // check if bus is full and closes it if yes
         $this->notifyIfOneSeatIsLeft($booking);
         $this->checkIfBusIsFullAndClosesItIfYes($booking);
-
+        SyncCustomerTagsJob::dispatch($booking->customer_id)->afterCommit();
     }
 
     /**
@@ -31,6 +32,10 @@ class BookingObserver
         // check if bus is full and closes it if yes
         if ($booking->wasChanged('ticket_id')) {
             $this->notifyIfOneSeatIsLeft($booking);
+            // Every ticket payment path ends by giving the booking its ticket, so this covers them all.
+            if ($booking->ticket_id !== null) {
+                SyncCustomerTagsJob::dispatch($booking->customer_id)->afterCommit();
+            }
         }
         $this->checkIfBusIsFullAndClosesItIfYes($booking);
     }
