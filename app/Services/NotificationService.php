@@ -9,6 +9,8 @@ use App\Models\AppParams;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\BusSeat;
+use App\Models\Customer;
+use App\Models\CustomerCategory;
 use App\Models\Employe;
 use App\Models\Trajet;
 use App\Models\User;
@@ -79,6 +81,21 @@ class NotificationService
             Contact convoyeur du bus: '.$contactAgent;
         $message = $online ? $notificationMessageForOnlineUsers : $notificationMessage;
         $this->smsSender->sendSms($booking->customer->phone_number, $message);
+    }
+
+    /**
+     * Thanks a customer who just became a loyal customer and tells them the field agents see it
+     * on the bus's customer list.
+     */
+    public function notifyCustomerOfLoyaltyRecognition(Customer $customer): void
+    {
+        $brandName = $customer->customer_category_id === CustomerCategory::GRAND_PUBLIC_ID
+            ? self::GP_BRAND_NAME
+            : self::STUDENT_BRAND_NAME;
+        $message = "Merci pour votre fidélité à $brandName, {$customer->prenom} ! Vous êtes désormais client fidèle. "
+            .'Nos agents sur le terrain verront votre fidélité sur la liste des clients du bus et vous accueilleront en conséquence.';
+
+        $this->smsSender->sendSms(substr((string) $customer->phone_number, -9), $message);
     }
 
     /**
