@@ -95,26 +95,18 @@
                                         · Terminé
                                     @endif
                                 </p>
-                                <p class="text-xs text-muted-foreground">
-                                    {{ $trip['bus_type'] }}@if ($trip['climatise']) · Climatisé@endif
-                                </p>
-
-                                <details class="mt-1.5 group">
-                                    <summary class="flex items-center gap-1.5 text-brand-navy text-xs font-semibold cursor-pointer list-none active:text-brand-cyan">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                            <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2"/>
-                                        </svg>
-                                        <span>Heures de départ</span>
-                                    </summary>
-                                    {{-- One line per pickup point, e.g. "Thies -- 8h00 devant la mairie" (Bus::pointDepartsWithSchedules). --}}
-                                    <ul class="mt-2 divide-y divide-line text-xs">
-                                        @forelse ($trip['point_departs'] as $pointDepartWithSchedule)
-                                            <li class="py-1.5 text-brand-navy">{{ $pointDepartWithSchedule }}</li>
-                                        @empty
-                                            <li class="py-1.5 text-muted-foreground">Départ à {{ $trip['time'] }}</li>
-                                        @endforelse
-                                    </ul>
-                                </details>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                    @if (strcasecmp(trim($trip['bus_type']), 'Bus non climatisé') !== 0)
+                                        <span class="inline-flex items-center rounded-full bg-brand-navy px-2.5 py-0.5 text-xs font-semibold text-white">
+                                            {{ $trip['bus_type'] }}
+                                        </span>
+                                    @endif
+                                    @if ($trip['climatise'])
+                                        <span class="inline-flex items-center rounded-full bg-brand-cyan/30 px-2.5 py-0.5 text-xs font-semibold text-brand-navy">
+                                            Climatisé
+                                        </span>
+                                    @endif
+                                </div>
 
                                 @if (! empty($trip['promotional_message']))
                                     <p class="mt-1.5 text-xs text-brand-cyan">{!! $trip['promotional_message'] !!}</p>
@@ -130,7 +122,7 @@
                             </div>
                         </div>
 
-                        <div class="flex items-center justify-between mt-3 pt-3 border-t border-line">
+                        <div class="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-line">
                             <a
                                 href="https://wa.me/?text={{ urlencode($trajetLabel.' — '.$trip['date_label'].' : '.route('website.caravanes.show', $trajet)) }}"
                                 target="_blank"
@@ -143,18 +135,34 @@
                                 </svg>
                                 Partager
                             </a>
+                            <details class="relative" data-hours-popover>
+                                <summary class="flex items-center gap-1 rounded-full border border-brand-navy px-3 py-2 text-sm font-semibold text-brand-navy cursor-pointer list-none whitespace-nowrap active:bg-brand-cyan/20">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2"/>
+                                    </svg>
+                                    <span>Heures</span>
+                                </summary>
+                                {{-- One line per pickup point, e.g. "Thies -- 8h00 devant la mairie" (Bus::pointDepartsWithSchedules). --}}
+                                <ul class="absolute bottom-full left-1/2 z-10 mb-2 w-64 -translate-x-1/2 divide-y divide-line rounded-xl border border-line bg-white px-3 py-1 text-xs shadow-lg">
+                                    @forelse ($trip['point_departs'] as $pointDepartWithSchedule)
+                                        <li class="py-1.5 text-brand-navy">{{ $pointDepartWithSchedule }}</li>
+                                    @empty
+                                        <li class="py-1.5 text-muted-foreground">Départ à {{ $trip['time'] }}</li>
+                                    @endforelse
+                                </ul>
+                            </details>
                             @if ($trip['unavailable'])
                                 <button
                                     type="button"
                                     disabled
-                                    class="bg-brand-cyan text-brand-navy font-semibold px-6 py-2.5 rounded-full opacity-60 cursor-not-allowed"
+                                    class="bg-brand-cyan text-brand-navy font-semibold px-5 py-2.5 rounded-full opacity-60 cursor-not-allowed"
                                 >
                                     Réserver
                                 </button>
                             @else
                                 <a
                                     href="{{ route('website.bookings.create', array_filter(['depart' => $trip['depart_id'], 'bus_id' => $trip['bus_id']])) }}"
-                                    class="bg-brand-cyan text-brand-navy font-semibold px-6 py-2.5 rounded-full active:brightness-95"
+                                    class="bg-brand-cyan text-brand-navy font-semibold px-5 py-2.5 rounded-full active:brightness-95"
                                 >
                                     Réserver
                                 </a>
@@ -169,4 +177,13 @@
             @endforelse
         </div>
     </section>
+<script>
+    document.addEventListener('click', function (event) {
+        document.querySelectorAll('details[data-hours-popover][open]').forEach(function (popover) {
+            if (! popover.contains(event.target)) {
+                popover.removeAttribute('open');
+            }
+        });
+    });
+</script>
 </x-layouts.website>

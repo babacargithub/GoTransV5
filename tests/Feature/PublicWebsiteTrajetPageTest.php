@@ -213,7 +213,7 @@ class PublicWebsiteTrajetPageTest extends TestCase
         $response->assertSee('Bus ordinaire');
         $response->assertSee('4 200');
         $response->assertSee('Réserver');
-        $response->assertSee('Heures de départ');
+        $response->assertSee('Heures');
         $response->assertDontSee('Sélectionnez un bus pour continuer');
     }
 
