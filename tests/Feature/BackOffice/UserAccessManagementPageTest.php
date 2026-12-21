@@ -116,6 +116,60 @@ class UserAccessManagementPageTest extends TestCase
         $this->assertSame('sans.email.test@users.invalid', $user->fresh()->email);
     }
 
+    public function test_changing_a_password_stores_the_new_hashed_password(): void
+    {
+        $user = User::factory()->create(['password' => 'old-password-1']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(UserAccessManagement::class)
+            ->call('openChangePassword', $user->id)
+            ->assertSet('showChangePasswordModal', true)
+            ->set('newPassword', 'brand-new-pass')
+            ->set('newPasswordConfirmation', 'brand-new-pass')
+            ->call('changePassword')
+            ->assertHasNoErrors()
+            ->assertSet('showChangePasswordModal', false)
+            ->assertSet('newPassword', '');
+
+        $user->refresh();
+        $this->assertTrue(Hash::check('brand-new-pass', $user->password));
+        $this->assertFalse(Hash::check('old-password-1', $user->password));
+    }
+
+    public function test_changing_a_password_requires_a_matching_confirmation_and_eight_characters(): void
+    {
+        $user = User::factory()->create(['password' => 'old-password-1']);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(UserAccessManagement::class)
+            ->call('openChangePassword', $user->id)
+            ->set('newPassword', 'brand-new-pass')
+            ->set('newPasswordConfirmation', 'different-pass')
+            ->call('changePassword')
+            ->assertHasErrors(['newPasswordConfirmation'])
+            ->set('newPassword', 'short')
+            ->set('newPasswordConfirmation', 'short')
+            ->call('changePassword')
+            ->assertHasErrors(['newPassword']);
+
+        $this->assertTrue(Hash::check('old-password-1', $user->fresh()->password));
+    }
+
+    public function test_a_user_without_edit_permission_cannot_change_a_password(): void
+    {
+        $user = User::factory()->create(['password' => 'old-password-1']);
+
+        Livewire::actingAs($this->createUserWithPermissions([PermissionName::CreateUser->value]))
+            ->test(UserAccessManagement::class)
+            ->call('openChangePassword', $user->id)
+            ->assertSet('showChangePasswordModal', false)
+            ->set('newPassword', 'brand-new-pass')
+            ->set('newPasswordConfirmation', 'brand-new-pass')
+            ->call('changePassword');
+
+        $this->assertTrue(Hash::check('old-password-1', $user->fresh()->password));
+    }
+
     public function test_a_user_without_edit_permission_cannot_edit_a_user(): void
     {
         $user = User::factory()->create(['name' => 'Intouchable']);
