@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -59,6 +60,15 @@ class UserAccessManagement extends Component
 
     /** Displayed in a disabled field only: the identifiant is never changed. */
     public string $editedUserUsername = '';
+
+    public bool $showChangePasswordModal = false;
+
+    #[Locked]
+    public ?int $passwordChangeUserId = null;
+
+    public string $newPassword = '';
+
+    public string $newPasswordConfirmation = '';
 
     // --- User permissions dialog -------------------------------------------------
 
@@ -203,6 +213,7 @@ class UserAccessManagement extends Component
         $this->showEditUserModal = false;
         $this->showUserPermissionsModal = false;
         $this->showUserRolesModal = false;
+        $this->showChangePasswordModal = false;
 
         return false;
     }
@@ -313,6 +324,51 @@ class UserAccessManagement extends Component
     private function hasPlaceholderEmail(User $user): bool
     {
         return str_ends_with((string) $user->email, self::PLACEHOLDER_EMAIL_DOMAIN);
+    }
+
+    // --- User: change password --------------------------------------------------
+
+    public function openChangePassword(int $userId): void
+    {
+        if (! $this->ensurePermittedOrFlash(PermissionName::EditUser)) {
+            return;
+        }
+
+        $this->passwordChangeUserId = User::findOrFail($userId)->id;
+        $this->reset('newPassword', 'newPasswordConfirmation');
+        $this->resetValidation();
+        $this->showChangePasswordModal = true;
+    }
+
+    #[Computed]
+    public function passwordChangeUserName(): ?string
+    {
+        return $this->passwordChangeUserId === null ? null : User::find($this->passwordChangeUserId)?->name;
+    }
+
+    public function changePassword(): void
+    {
+        if (! $this->ensurePermittedOrFlash(PermissionName::EditUser)) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'newPassword' => ['required', 'string', 'min:8', 'max:255'],
+            'newPasswordConfirmation' => ['required', 'same:newPassword'],
+        ], attributes: [
+            'newPassword' => 'nouveau mot de passe',
+            'newPasswordConfirmation' => 'confirmation du mot de passe',
+        ]);
+
+        $user = User::findOrFail($this->passwordChangeUserId);
+        $user->password = $validated['newPassword'];
+        // Signs the user out of any "remember me" session opened with the old password.
+        $user->setRememberToken(Str::random(60));
+        $user->save();
+
+        $this->reset('newPassword', 'newPasswordConfirmation', 'passwordChangeUserId');
+        $this->showChangePasswordModal = false;
+        session()->flash('status', 'Le mot de passe de « '.$user->name.' » a été modifié.');
     }
 
     // --- User: permissions ----------------------------------------------------

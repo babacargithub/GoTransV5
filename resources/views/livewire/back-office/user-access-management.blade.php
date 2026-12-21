@@ -97,6 +97,14 @@
                                         <flux:button
                                             size="sm"
                                             variant="filled"
+                                            icon="lock-closed"
+                                            wire:click="openChangePassword({{ $userRow['id'] }})"
+                                        >
+                                            Changer mot de passe
+                                        </flux:button>
+                                        <flux:button
+                                            size="sm"
+                                            variant="filled"
                                             icon="key"
                                             wire:click="openUserPermissions({{ $userRow['id'] }})"
                                         >
@@ -270,6 +278,38 @@
                 <flux:button variant="ghost" wire:click="$set('showCreateUserModal', false)">Annuler</flux:button>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="createUser">
                     Créer
+                </flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
+    {{-- Change user password --}}
+    <flux:modal wire:model.self="showChangePasswordModal" wire:key="change-password-modal" class="w-full max-w-lg">
+        <form wire:submit="changePassword" class="space-y-6">
+            <div>
+                <flux:heading size="lg">Changer le mot de passe</flux:heading>
+                @if ($this->passwordChangeUserName)
+                    <flux:text class="mt-2">Utilisateur : {{ $this->passwordChangeUserName }}</flux:text>
+                @endif
+            </div>
+
+            <flux:field>
+                <flux:label>Nouveau mot de passe</flux:label>
+                <flux:input type="password" wire:model="newPassword" autocomplete="new-password" viewable />
+                <flux:description>8 caractères minimum.</flux:description>
+                <flux:error name="newPassword" />
+            </flux:field>
+
+            <flux:field>
+                <flux:label>Répéter le mot de passe</flux:label>
+                <flux:input type="password" wire:model="newPasswordConfirmation" autocomplete="new-password" viewable />
+                <flux:error name="newPasswordConfirmation" />
+            </flux:field>
+
+            <div class="flex items-center justify-end gap-2">
+                <flux:button variant="ghost" wire:click="$set('showChangePasswordModal', false)">Annuler</flux:button>
+                <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="changePassword">
+                    Changer le mot de passe
                 </flux:button>
             </div>
         </form>
