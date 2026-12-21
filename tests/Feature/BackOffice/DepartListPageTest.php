@@ -17,6 +17,7 @@ use App\Models\Seat;
 use App\Models\Ticket;
 use App\Models\Trajet;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -536,6 +537,127 @@ class DepartListPageTest extends TestCase
 
         $this->assertEquals(1, $seats[0]->fresh()->locked);
         $this->assertEquals(1, $seats[1]->fresh()->locked);
+    }
+
+    /**
+     * @return array{depart: Depart, bus: Bus, seats: Collection<int, BusSeat>}
+     */
+    private function createBusWithSeatsUpToNumber(int $numberOfSeats): array
+    {
+        return $this->createUpcomingDepartWithBusSeats($numberOfSeats);
+    }
+
+    private function seatNumbersOfBus(Bus $bus): array
+    {
+        return $bus->seats()->join('seats', 'seats.id', '=', 'bus_seats.seat_id')
+            ->orderBy('seats.number')->pluck('seats.number')->map(fn ($number) => (int) $number)->all();
+    }
+
+    public function test_adding_seats_picks_the_next_seat_numbers_and_updates_the_seat_count(): void
+    {
+        ['bus' => $bus] = $this->createBusWithSeatsUpToNumber(10);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->call('toggleBusSeatCountForm')
+            ->set('busSeatCountChangeType', 'add')
+            ->set('busSeatCountChangeAmount', 2)
+            ->call('applyBusSeatCountChange')
+            ->assertSee('Sièges ajoutés : 11, 12')
+            ->assertSet('showBusSeatCountForm', false);
+
+        $this->assertSame(range(1, 12), $this->seatNumbersOfBus($bus));
+        $this->assertSame(12, $bus->fresh()->nombre_place);
+    }
+
+    public function test_removing_seats_skips_booked_seats_and_takes_the_next_free_one_below(): void
+    {
+        ['bus' => $bus, 'seats' => $seats] = $this->createBusWithSeatsUpToNumber(10);
+        $seats[9]->update(['booked' => true]);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->set('busSeatCountChangeType', 'remove')
+            ->set('busSeatCountChangeAmount', 1)
+            ->call('applyBusSeatCountChange')
+            ->assertSee('Sièges retirés : 9');
+
+        $this->assertSame([1, 2, 3, 4, 5, 6, 7, 8, 10], $this->seatNumbersOfBus($bus));
+        $this->assertSame(9, $bus->fresh()->nombre_place);
+    }
+
+    public function test_removing_more_seats_than_are_free_is_refused_and_changes_nothing(): void
+    {
+        ['bus' => $bus, 'seats' => $seats] = $this->createBusWithSeatsUpToNumber(3);
+        $seats[1]->update(['booked' => true]);
+        $seats[2]->update(['booked' => true]);
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->call('toggleBusSeatCountForm')
+            ->set('busSeatCountChangeType', 'remove')
+            ->set('busSeatCountChangeAmount', 2)
+            ->call('applyBusSeatCountChange')
+            ->assertSee('Seulement 1 siège(s) libre(s)');
+
+        $this->assertSame([1, 2, 3], $this->seatNumbersOfBus($bus));
+        $this->assertSame(57, $bus->fresh()->nombre_place);
+    }
+
+    public function test_adding_seats_reopens_a_closed_bus_that_has_room_again(): void
+    {
+        ['bus' => $bus] = $this->createBusWithSeatsUpToNumber(3);
+        $bus->close()->save();
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->set('busSeatCountChangeAmount', 1)
+            ->call('applyBusSeatCountChange')
+            ->assertSee('Le bus a été rouvert.');
+
+        $this->assertFalse($bus->fresh()->closed);
+    }
+
+    public function test_the_manager_is_alerted_when_a_seat_change_leaves_one_ticket_to_sell(): void
+    {
+        ['bus' => $bus] = $this->createUpcomingDepartWithOnePaidSeatedPassenger();
+        Seat::query()->orderBy('number')->skip(1)->take(2)->get()->each(fn (Seat $seat) => $bus->seats()->create([
+            'seat_id' => $seat->id,
+            'booked' => false,
+            'price' => 3550,
+        ]));
+
+        $notificationService = $this->mock(NotificationService::class);
+        $notificationService->shouldReceive('notifyOneSeatLeft')->once();
+
+        // 1 ticket sold on 3 seats; removing one free seat leaves 2 seats, so 1 ticket to sell.
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->set('busSeatCountChangeType', 'remove')
+            ->set('busSeatCountChangeAmount', 1)
+            ->call('applyBusSeatCountChange');
+
+        $this->assertSame(2, $bus->fresh()->nombre_place);
+    }
+
+    public function test_changing_seats_requires_the_edit_bus_permission(): void
+    {
+        ['bus' => $bus] = $this->createBusWithSeatsUpToNumber(3);
+
+        Livewire::actingAs($this->createUserWithPermissions([]))
+            ->test(DepartList::class)
+            ->call('openBusSeats', $bus->id)
+            ->call('toggleBusSeatCountForm')
+            ->set('busSeatCountChangeAmount', 1)
+            ->call('applyBusSeatCountChange')
+            ->assertSee('autorisation');
+
+        $this->assertSame([1, 2, 3], $this->seatNumbersOfBus($bus));
     }
 
     public function test_the_gestion_des_sieges_action_is_wired_on_the_bus_menu(): void

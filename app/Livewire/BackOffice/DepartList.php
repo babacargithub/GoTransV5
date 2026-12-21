@@ -14,6 +14,7 @@ use App\Services\BusService;
 use App\Services\ContactExportService;
 use App\Services\DepartFeedbackService;
 use App\Services\WaitingCustomerService;
+use DomainException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -104,6 +105,17 @@ class DepartList extends Component
     public array $selectedBusSeatIds = [];
 
     public ?string $busSeatsFlashMessage = null;
+
+    public bool $showBusSeatCountForm = false;
+
+    /**
+     * 'add' or 'remove': whether the seat count form adds seats to the bus or takes some away.
+     */
+    public string $busSeatCountChangeType = 'add';
+
+    public ?int $busSeatCountChangeAmount = null;
+
+    public ?string $busSeatCountErrorMessage = null;
 
     public bool $showScheduleManagementModal = false;
 
@@ -584,6 +596,7 @@ class DepartList extends Component
         $this->busSeatsBusId = $busId;
         $this->selectedBusSeatIds = [];
         $this->busSeatsFlashMessage = null;
+        $this->resetBusSeatCountForm();
         $this->showBusSeatsModal = true;
     }
 
@@ -593,6 +606,7 @@ class DepartList extends Component
         $this->busSeatsBusId = null;
         $this->selectedBusSeatIds = [];
         $this->busSeatsFlashMessage = null;
+        $this->resetBusSeatCountForm();
     }
 
     public function busSeatsBusLabel(): ?string
@@ -698,6 +712,64 @@ class DepartList extends Component
         $freeSeatsResponse = app(BusController::class)->freeSeatsOfBus($bus, app(BusService::class));
 
         $this->busSeatsFlashMessage = $freeSeatsResponse->getData(true)['message'] ?? 'Sièges libérés.';
+        $this->selectedBusSeatIds = [];
+        unset($this->busSeatRows, $this->departRows);
+    }
+
+    private function resetBusSeatCountForm(): void
+    {
+        $this->showBusSeatCountForm = false;
+        $this->busSeatCountChangeType = 'add';
+        $this->busSeatCountChangeAmount = null;
+        $this->busSeatCountErrorMessage = null;
+    }
+
+    public function toggleBusSeatCountForm(): void
+    {
+        $this->showBusSeatCountForm = ! $this->showBusSeatCountForm;
+        $this->busSeatCountErrorMessage = null;
+    }
+
+    /**
+     * Adds or removes seats on the bus of the open "Gestion des sièges" dialog (vehicle swapped for a
+     * bigger or smaller one), see BusService::adjustSeatCount().
+     */
+    public function applyBusSeatCountChange(BusService $busService): void
+    {
+        $this->busSeatCountErrorMessage = null;
+
+        if ($this->busSeatsBusId === null) {
+            return;
+        }
+
+        if (! PermissionName::EditBus->allowedForCurrentUser()) {
+            $this->busSeatCountErrorMessage = PermissionName::EditBus->unauthorizedMessage();
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'busSeatCountChangeType' => ['required', 'in:add,remove'],
+            'busSeatCountChangeAmount' => ['required', 'integer', 'min:1', 'max:100'],
+        ], attributes: ['busSeatCountChangeAmount' => 'nombre de sièges']);
+
+        $seatCountDelta = $validated['busSeatCountChangeAmount'] * ($validated['busSeatCountChangeType'] === 'add' ? 1 : -1);
+
+        try {
+            $seatChange = $busService->adjustSeatCount(Bus::findOrFail($this->busSeatsBusId), $seatCountDelta);
+        } catch (DomainException $domainException) {
+            $this->busSeatCountErrorMessage = $domainException->getMessage();
+
+            return;
+        }
+
+        sort($seatChange['addedOrRemovedSeatNumbers']);
+        $this->busSeatsFlashMessage = ($seatCountDelta > 0 ? 'Sièges ajoutés : ' : 'Sièges retirés : ')
+            .implode(', ', $seatChange['addedOrRemovedSeatNumbers'])
+            .'. Le bus compte maintenant '.$seatChange['newSeatCount'].' sièges.'
+            .($seatChange['wasReopened'] ? ' Le bus a été rouvert.' : '');
+
+        $this->resetBusSeatCountForm();
         $this->selectedBusSeatIds = [];
         unset($this->busSeatRows, $this->departRows);
     }
