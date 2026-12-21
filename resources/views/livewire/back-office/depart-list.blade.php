@@ -413,6 +413,40 @@
                 </div>
             @endif
 
+            <div class="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+                <flux:button size="sm" variant="filled" icon="arrows-up-down" wire:click="toggleBusSeatCountForm">
+                    Ajouter/Enlever des sièges
+                </flux:button>
+
+                @if ($showBusSeatCountForm)
+                    <form wire:submit="applyBusSeatCountChange" class="space-y-3">
+                        <flux:radio.group wire:model="busSeatCountChangeType" variant="segmented" size="sm">
+                            <flux:radio value="add" label="Ajouter" />
+                            <flux:radio value="remove" label="Enlever" />
+                        </flux:radio.group>
+
+                        <flux:input
+                            type="number"
+                            min="1"
+                            max="100"
+                            wire:model="busSeatCountChangeAmount"
+                            label="Nombre de sièges"
+                            placeholder="Ex : 2"
+                        />
+
+                        @if ($busSeatCountErrorMessage)
+                            <flux:callout variant="danger" icon="exclamation-triangle">
+                                <flux:callout.text>{{ $busSeatCountErrorMessage }}</flux:callout.text>
+                            </flux:callout>
+                        @endif
+
+                        <flux:button type="submit" size="sm" variant="primary" wire:loading.attr="disabled" wire:target="applyBusSeatCountChange">
+                            Valider
+                        </flux:button>
+                    </form>
+                @endif
+            </div>
+
             <div class="flex justify-end">
                 <flux:button variant="ghost" wire:click="closeBusSeats">Fermer</flux:button>
             </div>
