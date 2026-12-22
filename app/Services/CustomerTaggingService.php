@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\SendLoyaltyRecognitionSmsJob;
 use App\Models\Customer;
 use App\Models\CustomerTag;
 use App\Models\P37CohortMember;
@@ -14,18 +15,17 @@ use Illuminate\Support\Facades\DB;
  */
 class CustomerTaggingService
 {
-    public function __construct(private readonly NotificationService $notificationService) {}
-
     /**
-     * Runs every automatic tag rule for one customer. The loyalty SMS is the last step so that a
-     * messaging failure can never prevent a tag from being attached.
+     * Runs every automatic tag rule for one customer. The loyalty SMS is the last step, sent by a delayed
+     * job so it never lands together with the ticket payment SMS of the booking that made the customer loyal.
      */
     public function tagCustomer(Customer $customer): void
     {
         $this->attachP37TagIfInCohort($customer);
 
         if ($this->attachLoyalCustomerTagIfEligible($customer)) {
-            $this->notificationService->notifyCustomerOfLoyaltyRecognition($customer);
+            SendLoyaltyRecognitionSmsJob::dispatch($customer->id)
+                ->delay(now()->addSeconds(SendLoyaltyRecognitionSmsJob::DELAY_AFTER_TICKET_PAYMENT_SMS_IN_SECONDS));
         }
     }
 

@@ -92,7 +92,7 @@ class NotificationService
         $brandName = $customer->customer_category_id === CustomerCategory::GRAND_PUBLIC_ID
             ? self::GP_BRAND_NAME
             : self::STUDENT_BRAND_NAME;
-        $message = "Merci pour votre fidélité à $brandName, {$customer->prenom} ! Vous êtes désormais client fidèle. "
+        $message = "Merci pour votre fidélité à $brandName, {$customer->prenom} ! Vous êtes client fidèle. "
             .'Nos agents sur le terrain verront votre fidélité sur la liste des clients du bus et vous accueilleront en conséquence.';
 
         $this->smsSender->sendSms(substr((string) $customer->phone_number, -9), $message);
