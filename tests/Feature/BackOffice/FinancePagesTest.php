@@ -107,11 +107,12 @@ class FinancePagesTest extends TestCase
             ->assertSet('withdrawErrorMessage', 'bad request: invalid withdraw secret code');
     }
 
-    public function test_the_wave_page_shows_a_placeholder(): void
+    public function test_the_wave_page_renders_and_degrades_when_the_api_is_unreachable(): void
     {
         Livewire::actingAs(User::factory()->create())
             ->test(WavePaymentsPage::class)
             ->assertOk()
-            ->assertSee('Bientôt disponible');
+            ->assertSee('Paiements Wave')
+            ->assertSet('waveBalance', null);
     }
 }

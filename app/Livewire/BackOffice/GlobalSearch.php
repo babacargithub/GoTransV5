@@ -125,6 +125,20 @@ class GlobalSearch extends Component
     }
 
     /**
+     * Fills the header search with a value picked elsewhere (a phone number or group id clicked on the Wave payments
+     * page) and runs it right away.
+     */
+    #[On('global-search-requested')]
+    public function runSearchRequestedElsewhere(string $searchQuery): void
+    {
+        $this->showSearchInput = true;
+        $this->searchQuery = trim($searchQuery);
+        $this->searchValidationMessage = null;
+
+        $this->search();
+    }
+
+    /**
      * Opens the same result dialog for a customer picked elsewhere (e.g. the Clients page), on their past trips.
      */
     #[On('show-customer-travel-history')]
