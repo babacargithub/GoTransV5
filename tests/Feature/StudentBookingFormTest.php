@@ -14,10 +14,12 @@ use App\Models\Itinerary;
 use App\Models\PointDep;
 use App\Models\Ticket;
 use App\Models\Trajet;
+use App\Models\Vehicule;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\LoggerInterface;
 use Tests\TestCase;
 
 class StudentBookingFormTest extends TestCase
@@ -440,6 +442,66 @@ class StudentBookingFormTest extends TestCase
         $this->assertNotNull($bookings->first()->uuid);
         $this->assertCount(1, $bookings->pluck('uuid')->unique());
         $this->assertTrue(Customer::where('phone_number', '771234567')->exists());
+    }
+
+    public function test_a_booking_made_for_the_selected_bus_is_saved_on_that_bus_not_on_the_first_one(): void
+    {
+        $this->fakeWaveCheckout();
+        ['depart' => $depart, 'pointDep' => $pointDep] = $this->createBookableDepart();
+        $firstBus = $depart->buses()->first();
+        $airConditionedVehicule = Vehicule::create([
+            'name' => 'Bus VIP Climatisé',
+            'chauffeur' => 'Chauffeur Test',
+            'description' => 'Bus climatisé',
+            'nombre_place' => 50,
+            'vehicule_type' => Vehicule::VEHICULE_TYPE_CLIMATISE,
+        ]);
+        $selectedBus = $depart->buses()->create([
+            'name' => 'Bus Climatisé Test',
+            'vehicule_id' => $airConditionedVehicule->id,
+            'nombre_place' => 50,
+            'ticket_price' => 5500,
+            'gp_ticket_price' => 6000,
+            'closed' => false,
+        ]);
+        $selectedBus->seats()->createMany(
+            collect(range(1, 10))->map(fn (int $position) => [
+                'booked' => false,
+                'price' => 5500,
+                'position_in_bus' => $position,
+            ])->all()
+        );
+
+        Livewire::withQueryParams(['bus_id' => $selectedBus->id])
+            ->test(StudentBooking::class, ['depart' => $depart])
+            ->assertSee('Bus VIP Climatisé')
+            ->assertSee('5 500')
+            ->set('passengersCount', 1)
+            ->set('passengers.0.full_name', 'Awa Diop')
+            ->set('passengers.0.phone_number', '771234567')
+            ->set('passengers.0.point_dep_id', $pointDep->id)
+            ->set('paymentMethod', 'wave')
+            ->call('reviewBooking')
+            ->call('acknowledgeSummary')
+            ->call('confirmBooking');
+
+        $booking = Booking::where('depart_id', $depart->id)->firstOrFail();
+        $this->assertSame($selectedBus->id, $booking->bus_id);
+        $this->assertNotSame($firstBus->id, $booking->bus_id);
+
+        app(BookingManager::class)->saveTicketPaymentMultipleBooking(
+            $depart,
+            null,
+            Booking::where('group_id', $booking->group_id)->get(),
+            app(LoggerInterface::class),
+            'wave',
+            []
+        );
+
+        $paidBooking = $booking->fresh();
+        $this->assertTrue($paidBooking->hasTicket());
+        $this->assertSame($selectedBus->id, $paidBooking->bus_id);
+        $this->assertSame($selectedBus->id, $paidBooking->seat->bus_id);
     }
 
     public function test_the_wave_checkout_of_a_website_booking_returns_to_the_reservation_result_pages(): void

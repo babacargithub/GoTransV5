@@ -200,6 +200,33 @@ class StudentBooking extends Component
             ->first();
     }
 
+    /**
+     * The bus the customer is booking: the one picked on the caravane page, else the bus the backend
+     * would assign by default.
+     */
+    #[Computed]
+    public function selectedBus(): ?Bus
+    {
+        if ($this->busId !== null) {
+            $pickedBus = $this->depart->buses->firstWhere('id', $this->busId);
+
+            if ($pickedBus !== null) {
+                return $pickedBus;
+            }
+        }
+
+        return $this->depart->getBusForBooking();
+    }
+
+    /**
+     * Same label the caravane page shows for a bus (its vehicle type name).
+     */
+    #[Computed]
+    public function selectedBusName(): string
+    {
+        return $this->selectedBus()?->vehicule?->name ?? 'Bus ordinaire';
+    }
+
     #[Computed]
     public function ticketPrice(): float
     {
@@ -209,15 +236,7 @@ class StudentBooking extends Component
             return (float) $specialTicketPrice;
         }
 
-        if ($this->busId !== null) {
-            $selectedBus = $this->depart->buses->firstWhere('id', $this->busId);
-
-            if ($selectedBus !== null) {
-                return (float) $selectedBus->ticket_price;
-            }
-        }
-
-        return (float) ($this->depart->getBusForBooking()?->ticket_price ?? 0);
+        return (float) ($this->selectedBus()?->ticket_price ?? 0);
     }
 
     #[Computed]

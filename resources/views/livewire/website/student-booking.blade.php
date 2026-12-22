@@ -23,6 +23,14 @@
             <p class="mt-1 text-lg font-semibold">{{ $this->amicaleDepartName }}</p>
         @endif
         <p class="mt-1 text-lg">{{ ucfirst($departDate->translatedFormat('l j F Y')) }}</p>
+        @if ($this->selectedBus())
+            <p class="mt-1 text-sm">
+                Bus : <span class="font-semibold text-brand-navy">{{ $this->selectedBusName() }}</span>
+                @if ($this->selectedBus()->vehicule?->climatise)
+                    <span class="ml-1 rounded-full bg-brand-cyan/20 px-2 py-0.5 text-xs font-semibold">Climatisé</span>
+                @endif
+            </p>
+        @endif
         @if ($ticketPrice > 0)
             <p class="mt-1 text-sm text-muted-foreground">
                 Prix du billet : <span class="font-semibold text-brand-navy">{{ number_format($ticketPrice, 0, ',', ' ') }} CFA</span> par personne
