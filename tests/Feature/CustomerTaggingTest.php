@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendLoyaltyRecognitionSmsJob;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerTag;
@@ -10,7 +11,10 @@ use App\Models\OutboundSmsMessage;
 use App\Models\P37CohortMember;
 use App\Models\Ticket;
 use App\Models\Trajet;
+use App\Services\CustomerTaggingService;
+use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class CustomerTaggingTest extends TestCase
@@ -123,6 +127,33 @@ class CustomerTaggingTest extends TestCase
 
         $this->assertSame(1, OutboundSmsMessage::where('content', 'like', '%client fidèle%')
             ->where('recipient_phone_number', 'like', '%'.substr((string) $customer->phone_number, -9))->count());
+    }
+
+    public function test_the_loyalty_sms_is_sent_by_a_delayed_job_so_it_never_lands_with_the_payment_sms(): void
+    {
+        $customer = Customer::factory()->create();
+        foreach (range(1, 4) as $ignored) {
+            $this->payBooking($this->createBookingFor($customer));
+        }
+
+        Queue::fake();
+        $this->payBooking($this->createBookingFor($customer));
+        app(CustomerTaggingService::class)->tagCustomer($customer->fresh());
+
+        $this->assertSame(1, $customer->tags()->where('name', CustomerTag::LOYAL_CUSTOMER_NAME)->count());
+        Queue::assertPushed(SendLoyaltyRecognitionSmsJob::class, fn (SendLoyaltyRecognitionSmsJob $job): bool => $job->delay !== null);
+    }
+
+    public function test_the_loyalty_message_no_longer_says_desormais(): void
+    {
+        $customer = Customer::factory()->create();
+
+        app(NotificationService::class)->notifyCustomerOfLoyaltyRecognition($customer);
+
+        $loyaltyMessage = OutboundSmsMessage::where('recipient_phone_number', 'like', '%'.substr((string) $customer->phone_number, -9))
+            ->latest('id')->firstOrFail()->content;
+        $this->assertStringContainsString('Vous êtes client fidèle.', $loyaltyMessage);
+        $this->assertStringNotContainsStringIgnoringCase('désormais', $loyaltyMessage);
     }
 
     public function test_bookings_without_a_ticket_do_not_count_towards_loyalty(): void
