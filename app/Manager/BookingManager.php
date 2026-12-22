@@ -97,8 +97,9 @@ class BookingManager
 
                 if ($booking->bus->isFull() || $booking->bus->isClosed()) {
 
-                    $bus = $booking->depart->getBusForBooking(climatise: is_request_for_gp_customers());
-                    // we find another bus for another seat
+                    // we find another bus for another seat, of the same vehicle type when possible
+                    $bus = $this->findBusHonouringCustomerChoice($booking->depart, $booking->bus_id, 1)
+                        ?? $booking->depart->getBusForBooking(climatise: is_request_for_gp_customers());
                     if (! $bus->isFull() && ! $bus->isClosed()) {
 
                         $booking->bus()->associate($bus);
@@ -215,6 +216,37 @@ class BookingManager
     }
 
     /**
+     * The bus a paid, still unseated group must sit in: the bus the customer picked when booking if it can
+     * still take everyone, else (it filled up or closed meanwhile) an open bus of the same vehicle type so
+     * they do not silently end up in another class of bus, else any open bus with enough seats.
+     */
+    private function findBusHonouringCustomerChoice(Depart $depart, ?int $chosenBusId, int $seatsNeeded): ?Bus
+    {
+        $hasEnoughSeats = fn (Bus $candidateBus): bool => ! $candidateBus->isClosed()
+            && $candidateBus->getAvailableSeats()->count() >= $seatsNeeded;
+
+        $chosenBus = $depart->buses->firstWhere('id', $chosenBusId);
+
+        if ($chosenBus !== null && $hasEnoughSeats($chosenBus)) {
+            return $chosenBus;
+        }
+
+        if ($chosenBus !== null) {
+            $busOfSameVehicleType = $depart->buses->first(
+                fn (Bus $candidateBus): bool => $candidateBus->vehicule_id === $chosenBus->vehicule_id
+                    && $candidateBus->id !== $chosenBus->id
+                    && $hasEnoughSeats($candidateBus)
+            );
+
+            if ($busOfSameVehicleType !== null) {
+                return $busOfSameVehicleType;
+            }
+        }
+
+        return $depart->buses->first($hasEnoughSeats);
+    }
+
+    /**
      * Assigns a bus (with enough available seats) and seats to a set of unseated bookings that all
      * belong to the same depart, then tickets them. Extracted so saveTicketPaymentMultipleBooking can
      * run this once per depart present in a group — a round trip's outbound and return legs have
@@ -228,14 +260,7 @@ class BookingManager
         $firstBooking = $bookingsForDepart->first();
         $depart = $firstBooking->depart;
 
-        $busForBookings = null;
-        foreach ($depart->buses as $candidateBus) {
-            if (! $candidateBus->isClosed()
-                && $candidateBus->getAvailableSeats()->count() >= $bookingsForDepart->count()) {
-                $busForBookings = $candidateBus;
-                break;
-            }
-        }
+        $busForBookings = $this->findBusHonouringCustomerChoice($depart, $firstBooking->bus_id, $bookingsForDepart->count());
 
         if ($busForBookings === null) {
             $alertMessage = 'Le client '.$firstBooking->customer->full_name
