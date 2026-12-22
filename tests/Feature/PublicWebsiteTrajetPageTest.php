@@ -10,6 +10,7 @@ use App\Models\HeureDepart;
 use App\Models\Itinerary;
 use App\Models\PointDep;
 use App\Models\Trajet;
+use App\Models\Vehicule;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -215,6 +216,44 @@ class PublicWebsiteTrajetPageTest extends TestCase
         $response->assertSee('Réserver');
         $response->assertSee('Heures');
         $response->assertDontSee('Sélectionnez un bus pour continuer');
+    }
+
+    public function test_a_depart_with_several_bus_types_shows_once_with_a_reserver_button_per_bus(): void
+    {
+        $trajet = $this->createTrajet();
+        $depart = $this->createVisibleUpcomingDepart($trajet, ['ticket_price' => 4200]);
+        $ordinaryBus = $depart->buses()->firstOrFail();
+        $climatisedVehicule = Vehicule::create([
+            'name' => 'Bus VIP Climatisé',
+            'matricule' => 'SL-'.random_int(1000, 9999).'-T',
+            'chauffeur' => 'Chauffeur Test',
+            'nombre_place' => 50,
+            'vehicule_type' => Vehicule::VEHICULE_TYPE_CLIMATISE,
+            'description' => 'Bus de test',
+            'default' => false,
+        ]);
+        $climatisedBus = $depart->buses()->create([
+            'name' => 'Bus Climatisé Test',
+            'nombre_place' => 50,
+            'ticket_price' => 5500,
+            'closed' => false,
+            'visibilite' => Depart::VISIBILITE_ALL_CUSTOMERS,
+            'vehicule_id' => $climatisedVehicule->id,
+        ]);
+
+        $response = $this->get($this->websiteUrl('/caravanes/'.$trajet->slug));
+
+        $response->assertStatus(200);
+        $response->assertSee($depart->name, false);
+        $this->assertSame(1, substr_count($response->getContent(), $depart->name));
+        $response->assertSee('Climatisé');
+        // Every bus of a multi-bus départ is labelled, the ordinary one included.
+        $response->assertSee('Bus ordinaire');
+        $response->assertSee('Bus VIP Climatisé');
+        $response->assertSee('4 200');
+        $response->assertSee('5 500');
+        $response->assertSee(route('website.bookings.create', ['depart' => $depart->id, 'bus_id' => $ordinaryBus->id]), false);
+        $response->assertSee(route('website.bookings.create', ['depart' => $depart->id, 'bus_id' => $climatisedBus->id]), false);
     }
 
     public function test_a_full_bus_still_shows_an_active_reserver_link(): void
