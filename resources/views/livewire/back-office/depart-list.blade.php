@@ -468,9 +468,42 @@
                     <flux:callout.text>Aucun client en liste d'attente pour ce départ.</flux:callout.text>
                 </flux:callout>
             @else
-                <flux:badge color="amber" class="self-start">
-                    {{ count($waitingCustomerRows) }} {{ count($waitingCustomerRows) > 1 ? 'clients en attente' : 'client en attente' }}
-                </flux:badge>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <flux:badge color="amber">
+                        {{ count($waitingCustomerRows) }} {{ count($waitingCustomerRows) > 1 ? 'clients en attente' : 'client en attente' }}
+                    </flux:badge>
+
+                    <div class="flex flex-wrap gap-2">
+                        <flux:button size="sm" icon="document-arrow-down" target="_blank"
+                                     :href="route('back-office.departs.waiting-customers-export', ['depart' => $waitingCustomersDepartId, 'format' => 'pdf'])">
+                            Exporter en PDF
+                        </flux:button>
+                        <flux:button size="sm" icon="document-text"
+                                     :href="route('back-office.departs.waiting-customers-export', ['depart' => $waitingCustomersDepartId, 'format' => 'text'])">
+                            Exporter en texte
+                        </flux:button>
+                        <flux:button size="sm" icon="clipboard-document" wire:click="toggleWaitingCustomersContactFormat">
+                            Format de contact
+                        </flux:button>
+                    </div>
+                </div>
+
+                @if ($showWaitingCustomersContactFormat)
+                    <div x-data="{ copied: false }" class="space-y-3">
+                        <flux:field>
+                            <flux:label>{{ count($this->waitingCustomerContactNumbers) }} numéro(s)</flux:label>
+                            <flux:textarea readonly rows="3" class="font-mono text-xs" x-ref="waitingContactNumbers">{{ implode(',', $this->waitingCustomerContactNumbers) }}</flux:textarea>
+                        </flux:field>
+                        <flux:button
+                            icon="clipboard-document"
+                            variant="primary"
+                            size="sm"
+                            x-on:click="navigator.clipboard.writeText($refs.waitingContactNumbers.value).then(() => { copied = true; setTimeout(() => copied = false, 2000); })"
+                        >
+                            <span x-text="copied ? 'Copié !' : 'Copier les numéros'"></span>
+                        </flux:button>
+                    </div>
+                @endif
 
                 <div class="overflow-x-auto">
                     <flux:table>
@@ -498,15 +531,6 @@
             @endif
 
             <div class="flex justify-end gap-2">
-                @if (count($waitingCustomerRows) > 0)
-                    <flux:button
-                        icon="arrow-down-tray"
-                        :href="route('back-office.departs.waiting-customers-export', ['depart' => $waitingCustomersDepartId])"
-                        target="_blank"
-                    >
-                        Exporter en PDF
-                    </flux:button>
-                @endif
                 <flux:button variant="ghost" wire:click="closeWaitingCustomers">Fermer</flux:button>
             </div>
         </div>

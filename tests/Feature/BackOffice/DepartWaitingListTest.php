@@ -99,4 +99,70 @@ class DepartWaitingListTest extends TestCase
             ->assertSee('Bus clôturé')
             ->assertSee('20/11/2026 à 14:35:12');
     }
+
+    public function test_the_waiting_list_can_be_exported_as_a_text_file(): void
+    {
+        $depart = $this->createDepart();
+        $waitingCustomer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diallo', 'phone_number' => '771110001']);
+        WaitingCustomer::create([
+            'customer_id' => $waitingCustomer->id,
+            'depart_id' => $depart->id,
+            'bus_id' => null,
+            'data' => ['reason' => WaitingCustomerService::REASON_BUS_FULL],
+        ]);
+
+        $response = $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.departs.waiting-customers-export', ['depart' => $depart, 'format' => 'text']))
+            ->assertOk();
+
+        $this->assertStringStartsWith('text/plain', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment; filename="liste-attente-', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString($waitingCustomer->full_name.' | 771110001 | — | Bus complet |', $response->getContent());
+    }
+
+    public function test_the_contact_format_lists_the_distinct_local_phone_numbers_of_the_waiting_customers_like_the_bookings_export(): void
+    {
+        $depart = $this->createDepart();
+        $firstCustomer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diallo', 'phone_number' => '771110001']);
+        $secondCustomer = Customer::create(['prenom' => 'Modou', 'nom' => 'Fall', 'phone_number' => '781110002']);
+        foreach ([$firstCustomer, $secondCustomer, $firstCustomer] as $waitingCustomer) {
+            WaitingCustomer::create([
+                'customer_id' => $waitingCustomer->id,
+                'depart_id' => $depart->id,
+                'bus_id' => null,
+                'data' => ['reason' => WaitingCustomerService::REASON_BUS_FULL],
+            ]);
+        }
+
+        Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openWaitingCustomers', $depart->id)
+            ->assertDontSee('771110001,781110002')
+            ->call('toggleWaitingCustomersContactFormat')
+            ->assertSet('showWaitingCustomersContactFormat', true)
+            ->assertSee('2 numéro(s)')
+            ->assertSee('771110001,781110002');
+    }
+
+    public function test_the_export_options_sit_above_the_waiting_list(): void
+    {
+        $depart = $this->createDepart();
+        $waitingCustomer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diallo', 'phone_number' => '771110001']);
+        WaitingCustomer::create([
+            'customer_id' => $waitingCustomer->id,
+            'depart_id' => $depart->id,
+            'bus_id' => null,
+            'data' => ['reason' => WaitingCustomerService::REASON_BUS_FULL],
+        ]);
+
+        $html = Livewire::actingAs($this->createUserWithFullAccess())
+            ->test(DepartList::class)
+            ->call('openWaitingCustomers', $depart->id)
+            ->assertSee('Exporter en PDF')
+            ->assertSee('Exporter en texte')
+            ->assertSee('Format de contact')
+            ->html();
+
+        $this->assertLessThan(strpos($html, $waitingCustomer->full_name), strpos($html, 'Format de contact'));
+    }
 }
