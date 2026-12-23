@@ -39,7 +39,9 @@ class WavePaymentsPage extends Component
 
     /**
      * Exact amount to look for (e.g. "3939"), typed with or without spaces; blank = any amount. The sign is ignored,
-     * so 20000 also finds a -20000 payout.
+     * so 20000 also finds a -20000 payout. Wave lists a received payment net of its fee (paid 3939 -> amount 3900,
+     * fee 39) while a payout is listed with its fee included, so a transaction matches both its listed amount and
+     * the gross amount (listed amount + fee for a payment, listed amount - fee for a payout).
      */
     public string $transactionAmount = '';
 
@@ -70,6 +72,7 @@ class WavePaymentsPage extends Component
      *     customerPhoneNumber: string,
      *     searchablePhoneNumber: string,
      *     amount: int|float|null,
+     *     grossAmount: int|float|null,
      *     fee: int|float|null,
      *     clientReferenceType: string|null,
      *     groupId: string|null,
@@ -124,7 +127,10 @@ class WavePaymentsPage extends Component
             $waveTransactions = array_values(array_filter(
                 $waveTransactions,
                 fn (array $transactionRow): bool => $transactionRow['amount'] !== null
-                    && (int) round(abs($transactionRow['amount'])) === (int) $wantedAmount
+                    && in_array((int) $wantedAmount, [
+                        (int) round(abs($transactionRow['amount'])),
+                        (int) round($transactionRow['grossAmount']),
+                    ], true)
             ));
         }
 
@@ -246,6 +252,9 @@ class WavePaymentsPage extends Component
             ?? data_get($transaction, 'counterparty_mobile')
             ?? '');
 
+        $amount = $this->numericOrNull(data_get($transaction, 'amount'));
+        $fee = $this->numericOrNull(data_get($transaction, 'fee'));
+
         $groupId = data_get($clientReference, 'group_id');
         $departId = data_get($clientReference, 'depart_id');
 
@@ -255,8 +264,9 @@ class WavePaymentsPage extends Component
             'customerName' => (string) (data_get($transaction, 'name') ?? ''),
             'customerPhoneNumber' => $customerPhoneNumber,
             'searchablePhoneNumber' => $this->toLocalPhoneNumber($customerPhoneNumber),
-            'amount' => $this->numericOrNull(data_get($transaction, 'amount')),
-            'fee' => $this->numericOrNull(data_get($transaction, 'fee')),
+            'amount' => $amount,
+            'grossAmount' => $amount === null ? null : abs($amount) + ($amount <=> 0) * ($fee ?? 0),
+            'fee' => $fee,
             'clientReferenceType' => is_string(data_get($clientReference, 'type')) ? data_get($clientReference, 'type') : null,
             'groupId' => is_scalar($groupId) && $groupId !== '' ? (string) $groupId : null,
             'departId' => is_numeric($departId) ? (int) $departId : null,
