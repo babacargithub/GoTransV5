@@ -454,22 +454,49 @@ class DepartController extends Controller
     }
 
     /**
-     * Printable waiting list of a départ (browser print dialog -> "Enregistrer au format PDF"),
-     * same approach as the bookings export since no server-side PDF library is installed.
+     * Waiting list of a départ in the formats chosen by the `format` query value:
+     * - "pdf" (default): printable page (browser print dialog -> "Enregistrer au format PDF"), same approach as the
+     *   bookings export since no server-side PDF library is installed;
+     * - "text": plain-text file, one customer per line.
+     * The third option, "Format de contact", is the in-dialog copyable phone list (see ContactExportService).
      */
-    public function waitingCustomersExport(Depart $depart, WaitingCustomerService $waitingCustomerService): Response
+    public function waitingCustomersExport(Depart $depart, Request $request, WaitingCustomerService $waitingCustomerService): Response
     {
         $departLabel = $depart->identifier(with_trajet_prefix: true);
+        $departDateLabel = $depart->date->translatedFormat('d F Y à H:i');
         $waitingCustomerRows = $waitingCustomerService->waitingCustomerRowsForDepart($depart->id);
+        $fileNameWithoutExtension = Str::slug('liste-attente-'.$departLabel);
+
+        if ($request->query('format') === 'text') {
+            $textLines = [
+                "Liste d'attente — ".$departLabel,
+                'Date : '.$departDateLabel,
+                count($waitingCustomerRows).' client(s) en attente',
+                '',
+            ];
+            foreach ($waitingCustomerRows as $waitingCustomerRow) {
+                $textLines[] = implode(' | ', [
+                    $waitingCustomerRow['fullName'],
+                    $waitingCustomerRow['phoneNumber'] ?? '—',
+                    $waitingCustomerRow['busName'] ?? '—',
+                    $waitingCustomerRow['reasonLabel'] ?? '—',
+                    $waitingCustomerRow['bookedAt'],
+                ]);
+            }
+
+            return response(implode("\n", $textLines)."\n")
+                ->header('Content-Type', 'text/plain; charset=UTF-8')
+                ->header('Content-Disposition', 'attachment; filename="'.$fileNameWithoutExtension.'.txt"');
+        }
 
         return response(view('back-office.exports.waiting-customers', [
             'documentTitle' => 'Liste d\'attente — '.$departLabel,
             'headerLines' => [
                 'Départ : '.$departLabel,
-                'Date : '.$depart->date->translatedFormat('d F Y à H:i'),
+                'Date : '.$departDateLabel,
             ],
             'waitingCustomerRows' => $waitingCustomerRows,
-            'downloadFileName' => Str::slug('liste-attente-'.$departLabel).'.pdf',
+            'downloadFileName' => $fileNameWithoutExtension.'.pdf',
         ])->render())->header('Content-Type', 'text/html; charset=UTF-8');
     }
 

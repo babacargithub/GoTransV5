@@ -50,16 +50,40 @@ class ContactExportService
             return [];
         }
 
-        return $this->scopedBookingsQuery($departId, $busId)
-            ->whereIn('point_dep_id', $pointDepIds)
-            ->with('customer')
-            ->get()
-            ->map(fn (Booking $booking): ?string => $booking->customer?->phone_number)
+        return $this->normalizePhoneNumbers(
+            $this->scopedBookingsQuery($departId, $busId)
+                ->whereIn('point_dep_id', $pointDepIds)
+                ->with('customer')
+                ->get()
+                ->map(fn (Booking $booking): ?string => $booking->customer?->phone_number)
+        );
+    }
+
+    /**
+     * The "Format de contact" normalisation, shared with every list that offers it (bookings, waiting list):
+     * blanks dropped, local 9-digit form, duplicates removed.
+     *
+     * @param  iterable<int, string|int|null>  $rawPhoneNumbers
+     * @return array<int, string>
+     */
+    public function normalizePhoneNumbers(iterable $rawPhoneNumbers): array
+    {
+        return collect($rawPhoneNumbers)
             ->filter()
-            ->map(fn (string $phoneNumber): string => substr($phoneNumber, -9))
+            ->map(fn ($phoneNumber): string => substr((string) $phoneNumber, -9))
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * The text pasted into a messaging app: the numbers separated by commas.
+     *
+     * @param  array<int, string>  $phoneNumbers
+     */
+    public function formatForCopy(array $phoneNumbers): string
+    {
+        return implode(',', $phoneNumbers);
     }
 
     /**

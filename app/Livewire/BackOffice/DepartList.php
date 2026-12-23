@@ -74,6 +74,8 @@ class DepartList extends Component
 
     public ?int $waitingCustomersDepartId = null;
 
+    public bool $showWaitingCustomersContactFormat = false;
+
     public bool $showContactExportModal = false;
 
     public ?int $contactExportDepartId = null;
@@ -302,12 +304,14 @@ class DepartList extends Component
     public function openWaitingCustomers(int $departId): void
     {
         $this->waitingCustomersDepartId = $departId;
+        $this->showWaitingCustomersContactFormat = false;
         $this->showWaitingCustomersModal = true;
     }
 
     public function closeWaitingCustomers(): void
     {
         $this->showWaitingCustomersModal = false;
+        $this->showWaitingCustomersContactFormat = false;
         $this->waitingCustomersDepartId = null;
     }
 
@@ -383,9 +387,27 @@ class DepartList extends Component
         );
     }
 
+    public function toggleWaitingCustomersContactFormat(): void
+    {
+        $this->showWaitingCustomersContactFormat = ! $this->showWaitingCustomersContactFormat;
+    }
+
+    /**
+     * Phone numbers of the waiting customers, in the same "Format de contact" as the bookings export.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function waitingCustomerContactNumbers(): array
+    {
+        return app(ContactExportService::class)->normalizePhoneNumbers(
+            collect($this->waitingCustomerRows)->pluck('phoneNumber')
+        );
+    }
+
     public function contactExportFormattedText(): string
     {
-        return implode(',', $this->contactExportPhoneNumbers);
+        return app(ContactExportService::class)->formatForCopy($this->contactExportPhoneNumbers);
     }
 
     public function openBookingsRepartition(int $departId, ?int $busId = null): void
