@@ -214,6 +214,29 @@ class WavePaymentsPageTest extends TestCase
             ->assertSee('T_ABC123');
     }
 
+    public function test_an_amount_search_finds_a_payment_by_what_the_customer_paid_and_a_refund_of_it(): void
+    {
+        Http::fake([
+            'api.wave.com/v1/balance' => Http::response(['amount' => 1000], 200),
+            'api.wave.com/v1/transactions*' => Http::response(['items' => [
+                // Wave lists a received payment net of its fee: the customer paid 3939.
+                ['transaction_id' => 'T_PAYMENT', 'amount' => '3900', 'fee' => '39', 'name' => 'Awa Diop', 'mobile' => '+221771234567'],
+                ['transaction_id' => 'T_REFUND', 'amount' => '-3939', 'fee' => '0', 'name' => 'Awa Diop', 'mobile' => '+221771234567'],
+                ['transaction_id' => 'T_UNRELATED', 'amount' => '3861', 'fee' => '10', 'name' => 'Modou Fall', 'mobile' => '+221781112233'],
+            ]], 200),
+        ]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(WavePaymentsPage::class)
+            ->set('transactionAmount', '3939')
+            ->assertSee('T_PAYMENT')
+            ->assertSee('T_REFUND')
+            ->assertDontSee('T_UNRELATED')
+            ->set('transactionAmount', '3900')
+            ->assertSee('T_PAYMENT')
+            ->assertDontSee('T_REFUND');
+    }
+
     public function test_the_header_search_runs_a_group_id_clicked_on_the_wave_page(): void
     {
         $depart = $this->createDepart();

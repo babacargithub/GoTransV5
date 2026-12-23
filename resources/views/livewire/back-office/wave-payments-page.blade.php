@@ -60,7 +60,7 @@
 
                 <flux:table.rows>
                     @foreach ($waveTransactions as $transactionRow)
-                        <flux:table.row wire:key="wave-transaction-{{ $loop->index }}">
+                        <flux:table.row wire:key="wave-transaction-{{ $transactionRow['transactionId'] }}-{{ $loop->index }}">
                             <flux:table.cell class="whitespace-nowrap">{{ $transactionRow['occurredAt'] !== '' ? $transactionRow['occurredAt'] : '—' }}</flux:table.cell>
                             <flux:table.cell variant="strong">{{ $transactionRow['transactionId'] }}</flux:table.cell>
                             <flux:table.cell>
