@@ -381,7 +381,7 @@ class DepartCostReportList extends Component
             ->pluck('buses_count', 'depart_id');
 
         $ticketSalesByDepartId = $this->ticketSalesQuery($departIds)
-            ->selectRaw('bookings.depart_id as depart_id, SUM(tickets.price) as total')
+            ->selectRaw('bookings.depart_id as depart_id, SUM(tickets.received_amount) as total')
             ->groupBy('bookings.depart_id')
             ->pluck('total', 'depart_id');
 
@@ -424,7 +424,7 @@ class DepartCostReportList extends Component
         $costReportIds = $this->costReportsOfExistingDeparts()->pluck('id');
         $departIds = $this->costReportsOfExistingDeparts()->pluck('depart_id')->all();
 
-        $ticketSales = (int) $this->ticketSalesQuery($departIds)->sum('tickets.price');
+        $ticketSales = (int) $this->ticketSalesQuery($departIds)->sum('tickets.received_amount');
         $busRentalFees = (int) DepartCostReportBusRental::query()
             ->whereIn('depart_cost_report_id', $costReportIds)
             ->sum('rental_fee');

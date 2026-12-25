@@ -261,7 +261,7 @@ class ProfitServiceTest extends TestCase
         $depart = Depart::create(['name' => 'DEPART REVENU '.uniqid(), 'date' => '2019-06-10 08:00:00', 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false]);
         $bus = $depart->buses()->create(['name' => 'Bus Revenu', 'nombre_place' => 57, 'ticket_price' => 3550, 'gp_ticket_price' => 6000, 'closed' => false]);
         $ticket = new Ticket;
-        $ticket->forceFill(['number' => random_int(1_000_000, 9_999_999_999), 'price' => 50_000, 'payment_method' => 'wave', 'used' => true, 'soldBy' => 'agence test', 'soldAt' => now(), 'expiryDate' => now()->addDays(30)])->save();
+        $ticket->forceFill(['number' => random_int(1_000_000, 9_999_999_999), 'price' => 50_000, 'payment_method' => 'om', 'used' => true, 'soldBy' => 'agence test', 'soldAt' => now(), 'expiryDate' => now()->addDays(30)])->save();
         $bus->bookings()->create([
             'customer_id' => Customer::create(['prenom' => 'awa', 'nom' => 'ndiaye', 'phone_number' => 770000000 + random_int(1, 9999999)])->id,
             'depart_id' => $depart->id,
@@ -292,5 +292,26 @@ class ProfitServiceTest extends TestCase
 
         $this->assertSame(50_000 + 20_000, $report->totalRevenue);
         $this->assertSame(50_000, $this->profitService->ticketSalesOfCostReportedDeparts('2019-06-01', '2019-06-30'));
+    }
+
+    public function test_cost_reported_ticket_sales_count_the_money_received_not_the_wave_price_paid(): void
+    {
+        $trajet = Trajet::query()->has('pointDeps')->has('destinations')->firstOrFail();
+        $depart = Depart::create(['name' => 'DEPART WAVE '.uniqid(), 'date' => '2019-07-10 08:00:00', 'trajet_id' => $trajet->id, 'closed' => false, 'locked' => false, 'canceled' => false]);
+        $bus = $depart->buses()->create(['name' => 'Bus Wave', 'nombre_place' => 57, 'ticket_price' => 3900, 'gp_ticket_price' => 6000, 'closed' => false]);
+        $ticket = new Ticket;
+        $ticket->forceFill(['number' => random_int(1_000_000, 9_999_999_999), 'price' => 3939, 'payment_method' => 'wave', 'used' => true, 'soldBy' => 'agence test', 'soldAt' => now(), 'expiryDate' => now()->addDays(30)])->save();
+        $bus->bookings()->create([
+            'customer_id' => Customer::create(['prenom' => 'awa', 'nom' => 'ndiaye', 'phone_number' => 770000000 + random_int(1, 9999999)])->id,
+            'depart_id' => $depart->id,
+            'point_dep_id' => $trajet->pointDeps()->firstOrFail()->id,
+            'destination_id' => $trajet->destinations()->firstOrFail()->id,
+            'seat_id' => $bus->seats()->create(['seat_id' => Seat::query()->inRandomOrder()->firstOrFail()->id, 'booked' => true, 'price' => 3939])->id,
+            'ticket_id' => $ticket->id,
+            'paye' => true,
+        ]);
+        $depart->costReport()->create();
+
+        $this->assertSame(3900, $this->profitService->ticketSalesOfCostReportedDeparts('2019-07-01', '2019-07-31'));
     }
 }

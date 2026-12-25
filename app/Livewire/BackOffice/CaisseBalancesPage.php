@@ -43,7 +43,7 @@ class CaisseBalancesPage extends Component
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
             ->join('departs', 'bookings.depart_id', '=', 'departs.id')
             ->where('departs.date', '>', now())
-            ->selectRaw('sum(tickets.price) as total, tickets.payment_method as paymentMethod')
+            ->selectRaw('sum(tickets.received_amount) as total, tickets.payment_method as paymentMethod')
             ->groupBy('tickets.payment_method')
             ->get()
             ->map(fn ($row): array => [

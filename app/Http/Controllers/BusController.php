@@ -140,7 +140,7 @@ class BusController extends Controller
         $ticketSales = Booking::where('bus_id', $bus->id)
             ->whereNotNull('ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
-            ->selectRaw('tickets.soldBy as soldBy, SUM(tickets.price) as total')
+            ->selectRaw('tickets.soldBy as soldBy, SUM(tickets.received_amount) as total')
             ->groupBy('tickets.soldBy')
             ->get();
 

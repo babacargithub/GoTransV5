@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Enums\AccountTransactionCategory;
 use App\Enums\CaisseCode;
-use App\Manager\TicketManager;
 use App\Models\AccountTransaction;
 use App\Models\Caisse;
 use App\Models\Ticket;
@@ -23,10 +22,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Caisse routing:
  *  - cash/especes -> Ticket Cash caisse, full ticket price.
- *  - wave         -> Wave caisse, NET of Wave's cut. The ticket price already
- *                     includes the same fee rate as a surcharge
- *                     (TicketManager::calculateTicketPrice), so the net amount
- *                     actually settled to us is price / (1 + WAVE_FEES).
+ *  - wave         -> Wave caisse, NET of Wave's cut: the ticket's received_amount
+ *                     (the price paid minus the fees Wave keeps, see Ticket).
  *  - om           -> OM caisse, full ticket price — Orange Money does not
  *                     deduct anything at payment time, only later when we
  *                     withdraw from the merchant balance.
@@ -68,12 +65,8 @@ class RecordTicketPaymentInCaisse implements ShouldQueue
         $paymentMethod = strtolower(trim((string) $ticket->payment_method));
         $caisseCode = CaisseCode::forTicketPaymentMethod($paymentMethod);
 
-        $amount = match ($caisseCode) {
-            CaisseCode::TicketCash, CaisseCode::OrangeMoney => (int) $ticket->price,
-            // TODO this must use the "received_amount" instead of calculating directly
-            CaisseCode::Wave => (int) round($ticket->price / (1 + TicketManager::WAVE_FEES)),
-            default => 0,
-        };
+        // The money that actually reaches the caisse: net of Wave's cut, full price for cash and Orange Money.
+        $amount = $caisseCode === null ? 0 : (int) $ticket->received_amount;
 
         if ($caisseCode === null) {
             Log::warning("Unrecognized payment method '{$ticket->payment_method}'; skipping caisse deposit for ticket #{$ticket->id}.");
