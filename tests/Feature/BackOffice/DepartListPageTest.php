@@ -117,7 +117,7 @@ class DepartListPageTest extends TestCase
         $ticket->forceFill([
             'number' => random_int(1_000_000, 9_999_999_999),
             'price' => 3550,
-            'payment_method' => 'wave',
+            'payment_method' => 'om',
             'used' => true,
             'soldBy' => 'agence keur massar',
             'soldAt' => now(),
@@ -1023,7 +1023,7 @@ class DepartListPageTest extends TestCase
         // Name is normalised: capitalised first names, UPPERCASE last name.
         $response->assertSee('Awa Fatou NDIAYE');
         $response->assertSee((string) $customer->phone_number);
-        $response->assertSee('wave');
+        $response->assertSee('om');
     }
 
     public function test_the_depart_export_shows_the_customer_tags_next_to_the_name(): void

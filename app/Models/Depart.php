@@ -144,7 +144,7 @@ class Depart extends Model
             ->where('bookings.depart_id', $this->id)
             ->whereNotNull('bookings.ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
-            ->selectRaw('bookings.bus_id as bus_id, SUM(tickets.price) as total')
+            ->selectRaw('bookings.bus_id as bus_id, SUM(tickets.received_amount) as total')
             ->groupBy('bookings.bus_id')
             ->pluck('total', 'bus_id')
             ->map(fn ($total): int => (int) $total)

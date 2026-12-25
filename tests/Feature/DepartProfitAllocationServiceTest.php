@@ -73,7 +73,7 @@ class DepartProfitAllocationServiceTest extends TestCase
         $ticket->forceFill([
             'number' => random_int(1_000_000, 9_999_999_999),
             'price' => $ticketPrice,
-            'payment_method' => 'wave',
+            'payment_method' => 'om',
             'used' => true,
             'soldBy' => 'agence test',
             'soldAt' => now(),

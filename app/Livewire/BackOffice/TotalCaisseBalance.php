@@ -39,7 +39,7 @@ class TotalCaisseBalance extends Component
             ->whereIn('bookings.depart_id', $upcomingDepartIds)
             ->whereNotNull('bookings.ticket_id')
             ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
-            ->sum('tickets.price');
+            ->sum('tickets.received_amount');
     }
 
     #[Computed]

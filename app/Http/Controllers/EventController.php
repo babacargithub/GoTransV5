@@ -7,9 +7,7 @@ use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\Depart;
 use App\Models\Event;
-use App\Models\Ticket;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 class EventController extends Controller
 {
@@ -21,18 +19,17 @@ class EventController extends Controller
         //
         $events = Event::orderByDesc('date_end')->get()->map(function (Event $event) {
             return [
-                /**  */
                 'id' => $event->id,
                 'name' => $event->name,
                 'dateStart' => $event->date_start->format('Y-m-d'),
                 'dateEnd' => $event->date_end->format('Y-m-d'),
-                "departs"=> [],
-                "expenses"=> [],
+                'departs' => [],
+                'expenses' => [],
             ];
         });
+
         return response()->json($events);
     }
-
 
     /**
      * Store a newly created resource in storage.
@@ -54,6 +51,7 @@ class EventController extends Controller
         ];
         $event = new Event($mapped);
         $event->save();
+
         return response()->json($event, 201);
     }
 
@@ -64,8 +62,6 @@ class EventController extends Controller
     {
         //
     }
-
-
 
     /**
      * Update the specified resource in storage.
@@ -84,6 +80,7 @@ class EventController extends Controller
             'date_end' => $data['dateEnd'],
         ];
         $event->update($mapped);
+
         return response()->json($event);
 
     }
@@ -95,6 +92,7 @@ class EventController extends Controller
     {
         //
         $event->delete();
+
         return response()->json(null, 204);
     }
 
@@ -104,24 +102,25 @@ class EventController extends Controller
         return response()->json(DepartResource::collection($event->departs()->orderByDesc('date')->get()));
 
     }
+
     public function ticketSales(Event $event)
     {
         $ticketSales =
-            Booking::
-                join('departs', 'bookings.depart_id', '=', 'departs.id')
-            ->where("departs.event_id", $event->id)
-            ->whereNotNull('ticket_id')
-            ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
-            ->selectRaw('tickets.soldBy as soldBy, SUM(tickets.price) as total')
-            ->groupBy('tickets.soldBy')
-            ->get();
+            Booking::join('departs', 'bookings.depart_id', '=', 'departs.id')
+                ->where('departs.event_id', $event->id)
+                ->whereNotNull('ticket_id')
+                ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
+                ->selectRaw('tickets.soldBy as soldBy, SUM(tickets.received_amount) as total')
+                ->groupBy('tickets.soldBy')
+                ->get();
+
         return response()->json($ticketSales);
 
     }
 
     public function stats($dateStart, $dateEnd)
     {
-    // date start will be set to first date of year
+        // date start will be set to first date of year
         $dateStart = now()->startOfYear();
         $dateEnd = now()->endOfYear();
         /** response body should look like this :
@@ -137,12 +136,12 @@ class EventController extends Controller
             'buses' => Bus::join('departs', 'buses.depart_id', '=', 'departs.id')
                 ->whereBetween('departs.date', [$dateStart, $dateEnd])
                 ->count(),
-            'departs' => Depart::whereBetween("date", [$dateStart, $dateEnd])->count(),
+            'departs' => Depart::whereBetween('date', [$dateStart, $dateEnd])->count(),
             'tickets' => Booking::join('departs', 'bookings.depart_id', '=', 'departs.id')
                 ->whereBetween('departs.date', [$dateStart, $dateEnd])
                 ->whereNotNull('ticket_id')
                 ->join('tickets', 'bookings.ticket_id', '=', 'tickets.id')
-                ->sum('tickets.price'),
+                ->sum('tickets.received_amount'),
         ];
 
         return response()->json($data);

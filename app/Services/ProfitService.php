@@ -87,7 +87,7 @@ class ProfitService
             ->pluck('depart_id')
             ->all();
 
-        return (int) $this->ticketSalesQueryForDeparts($departIds)->sum('tickets.price');
+        return (int) $this->ticketSalesQueryForDeparts($departIds)->sum('tickets.received_amount');
     }
 
     /**
