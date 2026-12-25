@@ -108,6 +108,7 @@ class BookingController extends Controller
         $booking->withoutRelations();
         if (isset($validated['ticket_paid']) && $validated['ticket_paid']) {
             $ticketPrice = $this->ticketManager->calculateTicketPriceForBooking($booking);
+            $priceBeforeCustomerDiscounts = $this->ticketManager->calculateTicketPriceForBooking($booking, withCustomerDiscounts: false);
             $ticket = $this->ticketManager->provideOne($ticketPrice);
 
             try {
@@ -130,6 +131,7 @@ class BookingController extends Controller
                     $booking->seat()->associate($seat);
                     $booking->save();
                 });
+                app(BookingManager::class)->consumeCustomerDiscounts($booking, $ticket, $priceBeforeCustomerDiscounts, $ticketPrice);
                 app(BookingManager::class)->recordAmbassadorAcquisitionEarning($booking);
             } catch (\RuntimeException $e) {
                 $booking->delete();
@@ -252,7 +254,9 @@ class BookingController extends Controller
                 $paymentMethod = 'cash';
             }
 
+            // What the customer owes: the ticket price minus the discounts saved for them.
             $standardTicketPrice = (int) $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod);
+            $priceBeforeCustomerDiscounts = (int) $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod, withCustomerDiscounts: false);
             $discountedTicketPrice = $request->input('discounted_ticket_price');
             $discountReason = trim((string) $request->input('discount_reason'));
             $isDiscounted = $discountedTicketPrice !== null;
@@ -292,6 +296,10 @@ class BookingController extends Controller
                 $booking->paye = true;
                 $booking->save();
             });
+            if (! $isDiscounted) {
+                // A price keyed in by staff replaces the whole calculation: the customer's saved discounts stay for later.
+                app(BookingManager::class)->consumeCustomerDiscounts($booking, $ticket, $priceBeforeCustomerDiscounts, $ticketPrice);
+            }
             app(BookingManager::class)->recordAmbassadorAcquisitionEarning($booking);
             app(NotificationService::class)->notifyCustomerOfTicketPayment($booking, true);
             $bookingManager = app(BookingManager::class);

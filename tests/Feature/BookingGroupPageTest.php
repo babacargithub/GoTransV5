@@ -8,6 +8,7 @@ use App\Models\AppParams;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\Customer;
+use App\Models\CustomerDiscount;
 use App\Models\Depart;
 use App\Models\Destination;
 use App\Models\HeureDepart;
@@ -285,5 +286,50 @@ class BookingGroupPageTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Départ passé')
             ->assertDontSee('Payer par Wave');
+    }
+
+    public function test_the_unpaid_group_page_shows_the_discount_with_its_reason_in_the_total_to_pay(): void
+    {
+        $group = $this->createBookingGroup();
+        CustomerDiscount::factory()->create([
+            'customer_id' => $group['bookings']->first()->customer_id,
+            'amount' => 1000,
+            'reason' => 'Bus en panne le 24/12',
+        ]);
+
+        Livewire::test(BookingGroupShow::class, ['uuid' => $group['uuid']])
+            ->assertSee('Total à payer')
+            ->assertSee('Réduction pour motif : Bus en panne le 24/12')
+            ->assertSee('− 1 000 F')
+            ->assertSee('7 000 F');
+    }
+
+    public function test_the_group_page_without_discount_shows_the_plain_total(): void
+    {
+        $group = $this->createBookingGroup();
+
+        Livewire::test(BookingGroupShow::class, ['uuid' => $group['uuid']])
+            ->assertSee('8 000 F')
+            ->assertDontSee('Réduction pour motif :');
+    }
+
+    public function test_the_paid_group_page_shows_the_discount_that_was_deducted(): void
+    {
+        $group = $this->createBookingGroup(paid: true);
+        $firstBooking = $group['bookings']->first();
+        $firstBooking->ticket->forceFill(['price' => 3000])->save();
+        CustomerDiscount::factory()->create([
+            'customer_id' => $firstBooking->customer_id,
+            'amount' => 1000,
+            'reason' => 'Bagage endommagé',
+            'used_at' => now(),
+            'used_on_booking_id' => $firstBooking->id,
+            'applied_amount' => 1000,
+        ]);
+
+        Livewire::test(BookingGroupShow::class, ['uuid' => $group['uuid']])
+            ->assertSee('Montant payé')
+            ->assertSee('Réduction pour motif : Bagage endommagé')
+            ->assertDontSee('Total à payer');
     }
 }

@@ -80,7 +80,7 @@
                 <flux:navbar.item
                     icon="user-group"
                     icon:trailing="chevron-down"
-                    :current="request()->routeIs('back-office.customers.*', 'back-office.customer-categories.*', 'back-office.customer-tags.*')"
+                    :current="request()->routeIs('back-office.customers.*', 'back-office.customer-categories.*', 'back-office.customer-tags.*', 'back-office.incidents.*', 'back-office.customer-discounts.*')"
                 >
                     Clients
                 </flux:navbar.item>
@@ -88,6 +88,12 @@
                     <flux:navmenu.item icon="list-bullet" :href="route('back-office.customers.index')" :current="request()->routeIs('back-office.customers.*')">Liste des clients</flux:navmenu.item>
                     <flux:navmenu.item icon="squares-2x2" :href="route('back-office.customer-categories.index')" :current="request()->routeIs('back-office.customer-categories.*')">Catégories</flux:navmenu.item>
                     <flux:navmenu.item icon="tag" :href="route('back-office.customer-tags.index')" :current="request()->routeIs('back-office.customer-tags.*')">Étiquettes de client</flux:navmenu.item>
+                    @if (\App\Enums\PermissionName::ManageIncidents->allowedForCurrentUser())
+                        <flux:navmenu.item icon="exclamation-triangle" :href="route('back-office.incidents.index')" :current="request()->routeIs('back-office.incidents.*')">Incidents</flux:navmenu.item>
+                    @endif
+                    @if (\App\Enums\PermissionName::ManageCustomerDiscounts->allowedForCurrentUser())
+                        <flux:navmenu.item icon="receipt-percent" :href="route('back-office.customer-discounts.index')" :current="request()->routeIs('back-office.customer-discounts.*')">Remises clients</flux:navmenu.item>
+                    @endif
                 </flux:navmenu>
             </flux:dropdown>
 
@@ -188,6 +194,12 @@
                     <flux:menu.item icon="list-bullet" :href="route('back-office.customers.index')">Liste des clients</flux:menu.item>
                     <flux:menu.item icon="squares-2x2" :href="route('back-office.customer-categories.index')">Catégories</flux:menu.item>
                     <flux:menu.item icon="tag" :href="route('back-office.customer-tags.index')">Étiquettes de client</flux:menu.item>
+                    @if (\App\Enums\PermissionName::ManageIncidents->allowedForCurrentUser())
+                        <flux:menu.item icon="exclamation-triangle" :href="route('back-office.incidents.index')">Incidents</flux:menu.item>
+                    @endif
+                    @if (\App\Enums\PermissionName::ManageCustomerDiscounts->allowedForCurrentUser())
+                        <flux:menu.item icon="receipt-percent" :href="route('back-office.customer-discounts.index')">Remises clients</flux:menu.item>
+                    @endif
                 </flux:menu.group>
 
                 @if (\App\Enums\PermissionName::ViewAmbassadors->allowedForCurrentUser())

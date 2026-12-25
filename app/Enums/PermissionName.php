@@ -65,6 +65,8 @@ enum PermissionName: string
     case OfferFreeTicket = 'offer-free-ticket';
     case ManageFreeTicketStock = 'manage-free-ticket-stock';
     case SellDiscountedTicket = 'sell-discounted-ticket';
+    case ManageIncidents = 'manage-incidents';
+    case ManageCustomerDiscounts = 'manage-customer-discounts';
 
     /**
      * The French label seeded into the editable `permissions.label` column.
@@ -120,6 +122,8 @@ enum PermissionName: string
             self::OfferFreeTicket => 'Offrir un billet gratuit',
             self::ManageFreeTicketStock => 'Gérer les stocks de billets gratuits',
             self::SellDiscountedTicket => 'Vendre un billet à prix réduit',
+            self::ManageIncidents => 'Gérer les incidents (rapporter, suivre les clients touchés, gérer les types)',
+            self::ManageCustomerDiscounts => 'Gérer les remises clients (créer, annuler une remise sur le prochain billet)',
         };
     }
 

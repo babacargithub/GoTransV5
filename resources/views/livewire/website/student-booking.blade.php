@@ -104,6 +104,13 @@
                                     @error('passengers.'.$index.'.phone_number')
                                         <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                                     @enderror
+                                    @isset($this->passengerDiscounts[$index])
+                                        <div class="mt-2 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800" role="status">
+                                            @foreach ($this->passengerDiscounts[$index]['discounts'] as $passengerDiscount)
+                                                <p>Une réduction de {{ number_format($passengerDiscount['amount'], 0, ',', ' ') }} CFA est accordée à ce client au prochain ticket pour motif : {{ $passengerDiscount['reason'] }}</p>
+                                            @endforeach
+                                        </div>
+                                    @endisset
                                 </div>
 
                                 <div>
@@ -203,11 +210,27 @@
                     </ul>
 
                     @if ($ticketPrice > 0)
-                        <p class="mt-4 flex items-center justify-between border-t border-line pt-3 font-semibold">
-                            <span>Total ({{ count($passengers) }} billet{{ count($passengers) > 1 ? 's' : '' }})</span>
-                            <span>{{ number_format($ticketPrice * count($passengers), 0, ',', ' ') }} CFA</span>
-                        </p>
-                        <p class="mt-1 text-xs text-muted-foreground">Le montant exact (remises éventuelles) est confirmé au moment du paiement.</p>
+                        @php($priceBreakdown = $this->priceBreakdown())
+                        <div class="mt-4 space-y-2 border-t border-line pt-3 text-sm">
+                            <p class="flex items-center justify-between gap-3">
+                                <span>Prix des billets ({{ count($passengers) }} × {{ number_format($ticketPrice, 0, ',', ' ') }} CFA)</span>
+                                <span class="whitespace-nowrap">{{ number_format($priceBreakdown['tickets_total'], 0, ',', ' ') }} CFA</span>
+                            </p>
+                            <p class="flex items-center justify-between gap-3">
+                                <span>Frais de paiement {{ $this->paymentMethodLabel() }} ({{ $priceBreakdown['fees_percent'] }} %)</span>
+                                <span class="whitespace-nowrap">{{ number_format($priceBreakdown['fees_total'], 0, ',', ' ') }} CFA</span>
+                            </p>
+                            @foreach ($priceBreakdown['discount_lines'] as $discountLine)
+                                <p class="flex items-center justify-between gap-3 rounded-lg bg-green-50 px-3 py-1.5 text-green-800">
+                                    <span>Réduction pour motif : {{ $discountLine['reason'] }}</span>
+                                    <span class="whitespace-nowrap font-medium">− {{ number_format($discountLine['amount'], 0, ',', ' ') }} CFA</span>
+                                </p>
+                            @endforeach
+                            <p class="flex items-center justify-between gap-3 border-t border-line pt-2 text-base font-bold">
+                                <span>Total à payer</span>
+                                <span class="whitespace-nowrap">{{ number_format($priceBreakdown['total_to_pay'], 0, ',', ' ') }} CFA</span>
+                            </p>
+                        </div>
                     @endif
 
                     <div class="mt-6 flex gap-3">

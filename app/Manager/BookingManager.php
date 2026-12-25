@@ -16,6 +16,7 @@ use App\Models\Ticket;
 use App\Models\TicketPayment;
 use App\Models\User;
 use App\Services\AmbassadorEarningService;
+use App\Services\CustomerDiscountService;
 use App\Services\FreeTicketService;
 use App\Services\NotificationService;
 use DB;
@@ -302,6 +303,7 @@ class BookingManager
     public function assignTicketToBooking(Booking $booking, string $paymentMethod, array $data = []): Booking
     {
         $ticketPrice = $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod);
+        $priceBeforeCustomerDiscounts = $this->ticketManager->calculateTicketPriceForBooking($booking, $paymentMethod, withCustomerDiscounts: false);
         $ticket = $this->ticketManager->provideOneForBooking($ticketPrice);
         $soldBy = User::requireMobileAppUser()->username;
         $ticket->price = $ticketPrice;
@@ -312,6 +314,7 @@ class BookingManager
         $ticket->save();
         $booking->ticket()->associate($ticket);
         $booking->save();
+        $this->consumeCustomerDiscounts($booking, $ticket, $priceBeforeCustomerDiscounts, $ticketPrice);
 
         // Recording the caisse/account deposit is dispatched to a queued job — it must
         // never run inline here, so a caisse/account problem can never fail or delay a
@@ -323,6 +326,22 @@ class BookingManager
         $this->recordAmbassadorAcquisitionEarning($booking);
 
         return $booking;
+    }
+
+    /**
+     * Marks the customer's saved discounts as used by this paid ticket. Like ambassador earnings, a problem here is
+     * reported and never fails the sale: the customer has already paid.
+     */
+    public function consumeCustomerDiscounts(Booking $paidBooking, Ticket $ticket, int $priceBeforeCustomerDiscounts, int $pricePaid): void
+    {
+        try {
+            $amountDeducted = app(CustomerDiscountService::class)->consumeFor($paidBooking, $ticket, $priceBeforeCustomerDiscounts);
+            if ($priceBeforeCustomerDiscounts - $amountDeducted !== $pricePaid) {
+                report(new \RuntimeException("Remise client: le billet #{$ticket->id} a été vendu {$pricePaid} F mais les remises consommées ({$amountDeducted} F) ne correspondent pas au prix {$priceBeforeCustomerDiscounts} F."));
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
