@@ -2,6 +2,9 @@
 
 namespace App\Livewire\BackOffice;
 
+use App\Enums\IncidentFollowUpStatus;
+use App\Enums\IncidentScope;
+use App\Enums\IncidentStatus;
 use App\Enums\PermissionName;
 use App\Http\Controllers\BookingController;
 use App\Http\Resources\BookingResource;
@@ -9,6 +12,8 @@ use App\Livewire\BackOffice\Concerns\ManagesBookingActions;
 use App\Manager\TicketManager;
 use App\Models\Booking;
 use App\Models\Bus;
+use App\Models\Incident;
+use App\Models\IncidentCustomer;
 use App\Models\TicketPayment;
 use App\Services\FreeTicketService;
 use DomainException;
@@ -46,6 +51,17 @@ class BusBookings extends Component
     public const PAYMENT_METHOD_ORANGE_MONEY = 'om';
 
     public Bus $bus;
+
+    /**
+     * Bookings ticked in the table, to report an incident for their customers.
+     *
+     * @var array<int, int|string>
+     */
+    public array $selectedBookingIds = [];
+
+    public bool $showAddToIncidentModal = false;
+
+    public ?int $incidentToAddToId = null;
 
     public bool $showPaymentMethodModal = false;
 
@@ -107,14 +123,50 @@ class BusBookings extends Component
 
         $agentNotesByBookingId = $orderedBookings->mapWithKeys(fn (Booking $booking): array => [$booking->id => $booking->agent_note]);
 
+        $unresolvedIncidentsByCustomerId = $this->unresolvedIncidentsByCustomerId($orderedBookings->pluck('customer_id')->unique()->all());
+        $customerIdByBookingId = $orderedBookings->pluck('customer_id', 'id');
+
         return collect(BookingResource::collection($orderedBookings)->resolve(request()))
-            ->map(function (array $bookingRow) use ($customerTagsByBookingId, $agentNotesByBookingId): array {
+            ->map(function (array $bookingRow) use ($customerTagsByBookingId, $agentNotesByBookingId, $unresolvedIncidentsByCustomerId, $customerIdByBookingId): array {
                 $bookingRow['client']['fullName'] = normalize_passenger_display_name($bookingRow['client']['fullName']);
                 $bookingRow['client']['tags'] = $customerTagsByBookingId[$bookingRow['id']] ?? [];
                 $bookingRow['agentNote'] = $agentNotesByBookingId[$bookingRow['id']] ?? null;
+                $bookingRow['unresolvedIncidents'] = $unresolvedIncidentsByCustomerId[$customerIdByBookingId[$bookingRow['id']] ?? 0] ?? [];
 
                 return $bookingRow;
             })
+            ->all();
+    }
+
+    /**
+     * Every incident (on any départ) whose follow-up with the customer is not "Résolu" yet, per customer id, so
+     * the passengers list warns every agent who can open it before they meet that customer.
+     *
+     * @param  array<int, int>  $customerIds
+     * @return array<int, array<int, array{title: string, typeName: string, dateLabel: string, stateLabel: string, stateIcon: string, isOngoing: bool, stateColor: string}>>
+     */
+    private function unresolvedIncidentsByCustomerId(array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return [];
+        }
+
+        return IncidentCustomer::query()
+            ->whereIn('customer_id', $customerIds)
+            ->where('follow_up_status', '!=', IncidentFollowUpStatus::Resolved)
+            ->with('incident.incidentType')
+            ->get()
+            ->sortByDesc(fn (IncidentCustomer $incidentCustomer) => $incidentCustomer->incident->occurred_at)
+            ->groupBy('customer_id')
+            ->map(fn ($incidentCustomers): array => $incidentCustomers->map(fn (IncidentCustomer $incidentCustomer): array => [
+                'title' => $incidentCustomer->incident->title,
+                'typeName' => $incidentCustomer->incident->incidentType->name,
+                'dateLabel' => $incidentCustomer->incident->occurred_at->format('d/m/Y'),
+                'stateLabel' => $incidentCustomer->follow_up_status->label(),
+                'stateIcon' => $incidentCustomer->follow_up_status->icon(),
+                'isOngoing' => $incidentCustomer->follow_up_status === IncidentFollowUpStatus::OngoingHandling,
+                'stateColor' => $incidentCustomer->follow_up_status->badgeColor(),
+            ])->values()->all())
             ->all();
     }
 
@@ -131,6 +183,156 @@ class BusBookings extends Component
         }
 
         return [1, $booking->seat_number ?? PHP_INT_MAX];
+    }
+
+    public function selectAllBookings(): void
+    {
+        $this->selectedBookingIds = collect($this->bookingRows)->pluck('id')->all();
+    }
+
+    public function clearSelectedBookings(): void
+    {
+        $this->selectedBookingIds = [];
+    }
+
+    /**
+     * "Rapporter un incident": opens the Incidents page with the ticked bookings (of this bus only) already chosen
+     * as the affected customers.
+     */
+    public function reportIncidentForSelectedBookings(): mixed
+    {
+        if (! PermissionName::ManageIncidents->allowedForCurrentUser()) {
+            $this->flashErrorMessage = PermissionName::ManageIncidents->unauthorizedMessage();
+
+            return null;
+        }
+
+        $selectedBookingIds = $this->bus->bookings()
+            ->whereIn('id', array_map('intval', $this->selectedBookingIds))
+            ->pluck('id');
+
+        if ($selectedBookingIds->isEmpty()) {
+            $this->flashErrorMessage = 'Sélectionnez au moins une réservation.';
+
+            return null;
+        }
+
+        return $this->redirectRoute('back-office.incidents.index', [
+            'depart' => $this->bus->depart_id,
+            'bus' => $this->bus->id,
+            'bookings' => $selectedBookingIds->implode(','),
+        ], navigate: true);
+    }
+
+    public function openAddToIncidentModal(): void
+    {
+        if (! PermissionName::ManageIncidents->allowedForCurrentUser()) {
+            $this->flashErrorMessage = PermissionName::ManageIncidents->unauthorizedMessage();
+
+            return;
+        }
+
+        if ($this->selectedBookingIdsOfThisBus() === []) {
+            $this->flashErrorMessage = 'Sélectionnez au moins une réservation.';
+
+            return;
+        }
+
+        $this->incidentToAddToId = null;
+        $this->resetValidation('incidentToAddToId');
+        $this->showAddToIncidentModal = true;
+    }
+
+    public function closeAddToIncidentModal(): void
+    {
+        $this->showAddToIncidentModal = false;
+        $this->incidentToAddToId = null;
+    }
+
+    /**
+     * Incidents still open that the ticked passengers can be added to, newest first. The incident may be about
+     * another bus or départ: the customer is what links it to this list.
+     *
+     * @return array<int, array{id: int, label: string}>
+     */
+    #[Computed]
+    public function openIncidentOptions(): array
+    {
+        return Incident::query()
+            ->where('status', IncidentStatus::Open)
+            ->with(['incidentType', 'depart.trajet'])
+            ->orderByDesc('occurred_at')
+            ->limit(50)
+            ->get()
+            ->map(fn (Incident $incident): array => [
+                'id' => $incident->id,
+                'label' => $incident->occurred_at->format('d/m/Y').' · '.$incident->incidentType->name.' · '.$incident->title
+                    .' ('.($incident->depart?->identifier(with_trajet_prefix: true) ?? '—').')',
+            ])
+            ->all();
+    }
+
+    /**
+     * Adds the customers of the ticked bookings to an existing incident, as "En cours de traitement". Customers
+     * already in the incident are left as they are (their follow-up is kept).
+     */
+    public function addSelectedBookingsToIncident(): void
+    {
+        if (! PermissionName::ManageIncidents->allowedForCurrentUser()) {
+            $this->flashErrorMessage = PermissionName::ManageIncidents->unauthorizedMessage();
+            $this->closeAddToIncidentModal();
+
+            return;
+        }
+
+        $this->validate(['incidentToAddToId' => ['required', 'integer', 'exists:incidents,id']], attributes: ['incidentToAddToId' => 'incident']);
+
+        $incident = Incident::query()->withCount('incidentCustomers')->findOrFail($this->incidentToAddToId);
+        $alreadyAffectedCustomerIds = $incident->incidentCustomers()->pluck('customer_id');
+
+        $bookingsToAdd = $this->bus->bookings()
+            ->whereIn('id', $this->selectedBookingIdsOfThisBus())
+            ->get()
+            ->unique('customer_id')
+            ->reject(fn (Booking $booking): bool => $alreadyAffectedCustomerIds->contains($booking->customer_id));
+
+        if ($bookingsToAdd->isEmpty()) {
+            $this->addError('incidentToAddToId', 'Ces clients sont déjà dans cet incident.');
+
+            return;
+        }
+
+        if ($incident->scope === IncidentScope::SingleCustomer && $incident->incident_customers_count + $bookingsToAdd->count() > 1) {
+            $this->addError('incidentToAddToId', 'Cet incident ne touche qu\'un seul client : changez sa portée sur la page Incidents pour y ajouter d\'autres clients.');
+
+            return;
+        }
+
+        DB::transaction(function () use ($incident, $bookingsToAdd): void {
+            foreach ($bookingsToAdd as $booking) {
+                $incident->incidentCustomers()->create([
+                    'customer_id' => $booking->customer_id,
+                    'booking_id' => $booking->id,
+                    'follow_up_status' => IncidentFollowUpStatus::OngoingHandling,
+                ]);
+            }
+        });
+
+        $this->flashStatusMessage = $bookingsToAdd->count().' client(s) ajouté(s) à l\'incident « '.$incident->title.' ».';
+        $this->selectedBookingIds = [];
+        $this->closeAddToIncidentModal();
+        unset($this->bookingRows);
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function selectedBookingIdsOfThisBus(): array
+    {
+        return $this->bus->bookings()
+            ->whereIn('id', array_map('intval', $this->selectedBookingIds))
+            ->pluck('id')
+            ->all();
     }
 
     public function departLabel(): string

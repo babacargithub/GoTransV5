@@ -84,6 +84,15 @@ class NotificationService
     }
 
     /**
+     * Sends a back-office-written message to a phone number (e.g. the follow-up of an incident, where the
+     * customer's booking may be gone) and tells whether the SMS provider accepted it.
+     */
+    public function sendMessageToPhoneNumber(string $phoneNumber, string $message): bool
+    {
+        return $this->smsSender->sendSms(substr($phoneNumber, -9), $message) === true;
+    }
+
+    /**
      * Thanks a customer who just became a loyal customer and tells them the field agents see it
      * on the bus's customer list.
      */

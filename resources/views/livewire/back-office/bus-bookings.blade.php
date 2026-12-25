@@ -7,6 +7,7 @@
     $numberOfFreeTickets = $bookingRows->where('paymentMethod', \App\Services\FreeTicketService::PAYMENT_METHOD)->count();
     $canOfferFreeTickets = \App\Enums\PermissionName::OfferFreeTicket->allowedForCurrentUser();
     $canSellDiscountedTickets = \App\Enums\PermissionName::SellDiscountedTicket->allowedForCurrentUser();
+    $canReportIncidents = \App\Enums\PermissionName::ManageIncidents->allowedForCurrentUser();
 @endphp
 
 <div class="mx-auto w-full max-w-6xl">
@@ -58,9 +59,27 @@
             <flux:callout.text>Ce bus n'a pas encore de passagers.</flux:callout.text>
         </flux:callout>
     @else
+        @if ($canReportIncidents)
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+                <flux:button size="sm" variant="ghost" wire:click="selectAllBookings">Tout sélectionner</flux:button>
+                @if (count($selectedBookingIds) > 0)
+                    <flux:button size="sm" variant="ghost" wire:click="clearSelectedBookings">Tout désélectionner</flux:button>
+                    <flux:button size="sm" variant="danger" icon="exclamation-triangle" wire:click="reportIncidentForSelectedBookings">
+                        Rapporter un incident ({{ count($selectedBookingIds) }})
+                    </flux:button>
+                    <flux:button size="sm" icon="plus" wire:click="openAddToIncidentModal">
+                        Ajouter à un incident existant ({{ count($selectedBookingIds) }})
+                    </flux:button>
+                @endif
+            </div>
+        @endif
+
         <div class="overflow-x-auto">
             <flux:table>
                 <flux:table.columns>
+                    @if ($canReportIncidents)
+                        <flux:table.column class="w-8" />
+                    @endif
                     <flux:table.column>Siège</flux:table.column>
                     <flux:table.column>Client</flux:table.column>
                     <flux:table.column>Téléphone</flux:table.column>
@@ -73,6 +92,15 @@
                 <flux:table.rows>
                     @foreach ($bookingRows as $booking)
                         <flux:table.row wire:key="booking-{{ $booking['id'] }}">
+                            @if ($canReportIncidents)
+                                <flux:table.cell>
+                                    <flux:checkbox
+                                        wire:model.live="selectedBookingIds"
+                                        value="{{ $booking['id'] }}"
+                                        aria-label="Sélectionner {{ $booking['client']['fullName'] }}"
+                                    />
+                                </flux:table.cell>
+                            @endif
                             <flux:table.cell variant="strong">
                                 <div class="flex items-center gap-2">
                                     @if ($booking['seatNumber'])
@@ -108,6 +136,17 @@
                                         <x-back-office.customer-tag-badge :color="$customerTag['color']">{{ $customerTag['name'] }}</x-back-office.customer-tag-badge>
                                     @endforeach
                                 </div>
+                                @foreach ($booking['unresolvedIncidents'] ?? [] as $unresolvedIncident)
+                                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal text-red-700 dark:text-red-400">
+                                        <flux:icon.exclamation-triangle variant="micro" class="shrink-0" />
+                                        <span>{{ $unresolvedIncident['typeName'] }} · {{ $unresolvedIncident['title'] }} ({{ $unresolvedIncident['dateLabel'] }})</span>
+                                        @if ($unresolvedIncident['isOngoing'])
+                                            <flux:badge size="sm" :color="$unresolvedIncident['stateColor']" :icon="$unresolvedIncident['stateIcon']" title="{{ $unresolvedIncident['stateLabel'] }}" aria-label="{{ $unresolvedIncident['stateLabel'] }}" />
+                                        @else
+                                            <flux:badge size="sm" :color="$unresolvedIncident['stateColor']" :icon="$unresolvedIncident['stateIcon']">{{ $unresolvedIncident['stateLabel'] }}</flux:badge>
+                                        @endif
+                                    </div>
+                                @endforeach
                                 @if (! empty($booking['agentNote']))
                                     <div class="mt-1 flex items-start gap-1 text-xs font-normal text-amber-700 dark:text-amber-400">
                                         <flux:icon.chat-bubble-left-ellipsis variant="micro" class="mt-0.5 shrink-0" />
@@ -192,6 +231,32 @@
     @endif
 
     @include('livewire.back-office.partials.booking-action-modals')
+
+    <flux:modal wire:model.self="showAddToIncidentModal" wire:key="booking-add-to-incident-modal" class="w-full max-w-lg">
+        @if ($showAddToIncidentModal)
+            <form wire:submit="addSelectedBookingsToIncident" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">Ajouter à un incident existant</flux:heading>
+                    <flux:text class="mt-1">{{ count($selectedBookingIds) }} client(s) sélectionné(s) seront ajoutés au suivi de l'incident choisi. L'incident peut concerner un autre bus ou un autre départ.</flux:text>
+                </div>
+
+                <flux:field>
+                    <flux:label>Incident</flux:label>
+                    <flux:select wire:model="incidentToAddToId" placeholder="Choisir un incident ouvert">
+                        @foreach ($this->openIncidentOptions as $incidentOption)
+                            <flux:select.option value="{{ $incidentOption['id'] }}">{{ $incidentOption['label'] }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:error name="incidentToAddToId" />
+                </flux:field>
+
+                <div class="flex justify-end gap-2">
+                    <flux:button type="button" variant="ghost" wire:click="closeAddToIncidentModal">Annuler</flux:button>
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="addSelectedBookingsToIncident">Ajouter</flux:button>
+                </div>
+            </form>
+        @endif
+    </flux:modal>
 
     <flux:modal wire:model.self="showPaymentMethodModal" wire:key="booking-payment-method-modal" class="w-full max-w-lg">
         @if ($showPaymentMethodModal)

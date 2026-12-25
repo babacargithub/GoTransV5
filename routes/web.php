@@ -6,6 +6,7 @@ use App\Http\Controllers\BusController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartController;
 use App\Http\Controllers\DepartFeedbackRecordingController;
+use App\Http\Controllers\IncidentCustomersExportController;
 use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\PaymentProofController;
 use App\Http\Controllers\ScreenshotBatchImageController;
@@ -55,6 +56,7 @@ use App\Livewire\BackOffice\ExpenseTypeList;
 use App\Livewire\BackOffice\ExpenseTypeOperations;
 use App\Livewire\BackOffice\FreeTicketStockList;
 use App\Livewire\BackOffice\HoraireList;
+use App\Livewire\BackOffice\IncidentList;
 use App\Livewire\BackOffice\ItineraireList;
 use App\Livewire\BackOffice\OrangeMoneyPage;
 use App\Livewire\BackOffice\PointDepList;
@@ -284,6 +286,9 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('clients', CustomerList::class)->name('customers.index');
     Route::get('clients/categories', CustomerCategoryList::class)->name('customer-categories.index');
     Route::get('clients/etiquettes', CustomerTagList::class)->name('customer-tags.index');
+    Route::get('clients/incidents', IncidentList::class)->name('incidents.index');
+    Route::get('clients/incidents/{incident}/customers-export', IncidentCustomersExportController::class)
+        ->name('incidents.customers-export');
     Route::get('employes', EmployeList::class)->name('employes.index');
     Route::get('users', UserAccessManagement::class)->name('users.index');
     Route::get('billets-gratuits', FreeTicketStockList::class)->name('free-tickets.index');
