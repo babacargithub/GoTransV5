@@ -9,6 +9,8 @@ use App\Enums\PermissionName;
 use App\Jobs\SendIncidentCustomerSmsJob;
 use App\Models\Booking;
 use App\Models\Bus;
+use App\Models\Customer;
+use App\Models\CustomerDiscount;
 use App\Models\Depart;
 use App\Models\Incident;
 use App\Models\IncidentCustomer;
@@ -40,6 +42,10 @@ class IncidentList extends Component
     public const DEPART_HISTORY_DAYS = 60;
 
     public const DESCRIPTION_EXCERPT_LENGTH = 50;
+
+    private const CUSTOMER_SEARCH_MINIMUM_LENGTH = 3;
+
+    private const CUSTOMER_SEARCH_RESULTS_LIMIT = 8;
 
     public const SMS_MAX_LENGTH = 480;
 
@@ -121,6 +127,27 @@ class IncidentList extends Component
     public array $smsIncidentCustomerIds = [];
 
     public string $smsMessage = '';
+
+    public bool $showAddCustomerForm = false;
+
+    public string $addCustomerSearchQuery = '';
+
+    public bool $showDiscountModal = false;
+
+    /** @var array<int, int> */
+    public array $discountIncidentCustomerIds = [];
+
+    public ?int $discountAmount = null;
+
+    public string $discountReason = '';
+
+    public bool $notifyCustomersOfDiscount = false;
+
+    /** The amount typed a second time before customers are notified, to catch a typing mistake. */
+    public ?int $discountAmountRepeated = null;
+
+    /** True on the last step, where the manager reads the recap and confirms the notification. */
+    public bool $isConfirmingDiscount = false;
 
     public ?int $viewedIncidentId = null;
 
@@ -650,6 +677,8 @@ class IncidentList extends Component
         $this->viewedIncidentId = $incidentId;
         $this->selectedIncidentCustomerIds = [];
         $this->showContactFormat = false;
+        $this->showAddCustomerForm = false;
+        $this->addCustomerSearchQuery = '';
         unset($this->viewedIncident, $this->viewedIncidentCustomerRows);
         $this->showCustomersModal = true;
     }
@@ -662,6 +691,112 @@ class IncidentList extends Component
         $this->showContactFormat = false;
         $this->showSmsModal = false;
         unset($this->viewedIncident, $this->viewedIncidentCustomerRows);
+    }
+
+    public function toggleAddCustomerForm(): void
+    {
+        $this->showAddCustomerForm = ! $this->showAddCustomerForm;
+        $this->addCustomerSearchQuery = '';
+        $this->resetValidation('addCustomerSearchQuery');
+    }
+
+    /**
+     * Customers matching what is typed in "Ajouter un client" (name or phone number), looked up as the manager
+     * types, without those already in the incident.
+     *
+     * @return list<array{id: int, fullName: string, phoneNumber: string, customerSinceLabel: string|null, bookingLabel: string}>
+     */
+    #[Computed]
+    public function addCustomerSearchResults(): array
+    {
+        $searchTerm = trim($this->addCustomerSearchQuery);
+
+        if ($this->viewedIncidentId === null || mb_strlen($searchTerm) < self::CUSTOMER_SEARCH_MINIMUM_LENGTH) {
+            return [];
+        }
+
+        $escapedTerm = addcslashes($searchTerm, '%_\\');
+
+        $matchingCustomers = Customer::query()
+            ->whereNotIn('id', IncidentCustomer::query()->where('incident_id', $this->viewedIncidentId)->select('customer_id'))
+            ->where(function (Builder $query) use ($escapedTerm): void {
+                $query->where('prenom', 'like', "%{$escapedTerm}%")
+                    ->orWhere('nom', 'like', "%{$escapedTerm}%")
+                    ->orWhere('phone_number', 'like', "%{$escapedTerm}%");
+            })
+            ->orderBy('prenom')
+            ->limit(self::CUSTOMER_SEARCH_RESULTS_LIMIT)
+            ->get();
+
+        $bookingsOnIncidentDepartByCustomerId = Booking::query()
+            ->where('depart_id', Incident::query()->whereKey($this->viewedIncidentId)->value('depart_id'))
+            ->whereIn('customer_id', $matchingCustomers->pluck('id'))
+            ->with(['bus', 'seat.seat'])
+            ->get()
+            ->keyBy('customer_id');
+
+        return $matchingCustomers
+            ->map(function (Customer $customer) use ($bookingsOnIncidentDepartByCustomerId): array {
+                $booking = $bookingsOnIncidentDepartByCustomerId->get($customer->id);
+
+                return [
+                    'id' => $customer->id,
+                    'fullName' => normalize_passenger_display_name($customer->full_name),
+                    'phoneNumber' => (string) $customer->phone_number,
+                    'customerSinceLabel' => $customer->created_at?->format('m/Y'),
+                    'bookingLabel' => $booking === null
+                        ? 'Pas de réservation sur ce départ'
+                        : 'Réservation sur ce départ : '.($booking->bus?->name ?? 'bus ?').($booking->seat_number ? ', siège '.$booking->seat_number : ''),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * Adds the customer picked in the search results to the opened incident. When the customer holds a booking
+     * on the incident's départ it is linked, so the seat and bus show in the list.
+     */
+    public function addCustomerToViewedIncident(int $customerId): void
+    {
+        if (! $this->userMayManageIncidents()) {
+            return;
+        }
+
+        $incident = Incident::query()->find($this->viewedIncidentId);
+        $customer = Customer::query()->find($customerId);
+
+        if ($incident === null || $customer === null) {
+            return;
+        }
+
+        if ($incident->incidentCustomers()->where('customer_id', $customer->id)->exists()) {
+            $this->addError('addCustomerSearchQuery', $customer->full_name.' fait déjà partie de cet incident.');
+
+            return;
+        }
+
+        if ($incident->scope === IncidentScope::SingleCustomer && $incident->incidentCustomers()->exists()) {
+            $this->addError('addCustomerSearchQuery', 'Cet incident ne touche qu\'un seul client : changez sa portée en « Plusieurs clients » avant d\'en ajouter un autre.');
+
+            return;
+        }
+
+        $bookingOnIncidentDepart = Booking::query()
+            ->where('customer_id', $customer->id)
+            ->where('depart_id', $incident->depart_id)
+            ->orderByDesc('id')
+            ->first();
+
+        IncidentCustomer::query()->create([
+            'incident_id' => $incident->id,
+            'customer_id' => $customer->id,
+            'booking_id' => $bookingOnIncidentDepart?->id,
+        ]);
+
+        $this->addCustomerSearchQuery = '';
+        $this->showAddCustomerForm = false;
+        unset($this->viewedIncidentCustomerRows, $this->incidentRows, $this->addCustomerSearchResults);
+        session()->flash('status', $customer->full_name.' a été ajouté à l\'incident.');
     }
 
     /**
@@ -705,7 +840,7 @@ class IncidentList extends Component
 
         return IncidentCustomer::query()
             ->where('incident_id', $this->viewedIncidentId)
-            ->with(['customer', 'booking.bus', 'booking.seat.seat', 'booking.depart.trajet', 'incident'])
+            ->with(['customer', 'booking.bus', 'booking.seat.seat', 'booking.depart.trajet', 'incident', 'customerDiscounts'])
             ->orderBy('id')
             ->get()
             ->map(fn (IncidentCustomer $incidentCustomer): array => [
@@ -717,6 +852,15 @@ class IncidentList extends Component
                 'otherDepartLabel' => $incidentCustomer->booking !== null && $incidentCustomer->booking->depart_id !== $incidentCustomer->incident->depart_id
                     ? $incidentCustomer->booking->depart?->identifier(with_trajet_prefix: true)
                     : null,
+                'discounts' => $incidentCustomer->customerDiscounts
+                    ->whereNull('cancelled_at')
+                    ->map(fn (CustomerDiscount $discount): array => [
+                        'amount' => $discount->amount,
+                        'isUsed' => $discount->used_at !== null,
+                        'wasNotified' => $discount->notification_sent_at !== null,
+                    ])
+                    ->values()
+                    ->all(),
                 'followUpStatus' => $incidentCustomer->follow_up_status,
                 'notes' => $incidentCustomer->notes,
                 'compensationDecision' => $incidentCustomer->compensation_decision,
@@ -880,6 +1024,221 @@ class IncidentList extends Component
         session()->flash('status', $messagesByPhoneNumber->count().' SMS en cours d\'envoi'
             .($skippedCustomersCount > 0 ? ' ('.$skippedCustomersCount.' client(s) ignoré(s) : sans numéro ou doublon).' : '.')
             .' Le résultat de chaque envoi est dans le journal d\'activité.');
+    }
+
+    /* ---- ticket discount ("réduction") granted to the ticked customers ---- */
+
+    public function openDiscountModalForSelectedCustomers(): void
+    {
+        if (! $this->userMayManageIncidents() || ! $this->userMayManageCustomerDiscounts()) {
+            return;
+        }
+
+        $selectedIncidentCustomerIds = $this->selectedCustomerIdsOfViewedIncident;
+
+        if ($selectedIncidentCustomerIds === []) {
+            return;
+        }
+
+        $this->resetDiscountForm();
+        $this->discountIncidentCustomerIds = $selectedIncidentCustomerIds;
+        $this->showDiscountModal = true;
+    }
+
+    public function closeDiscountModal(): void
+    {
+        $this->showDiscountModal = false;
+        $this->resetDiscountForm();
+    }
+
+    private function resetDiscountForm(): void
+    {
+        $this->discountIncidentCustomerIds = [];
+        $this->discountAmount = null;
+        $this->discountReason = '';
+        $this->notifyCustomersOfDiscount = false;
+        $this->discountAmountRepeated = null;
+        $this->isConfirmingDiscount = false;
+        $this->resetValidation();
+        unset($this->discountRecipients);
+    }
+
+    /**
+     * Unticking the notification also forgets the repeated amount and the recap step.
+     */
+    public function updatedNotifyCustomersOfDiscount(): void
+    {
+        $this->discountAmountRepeated = null;
+        $this->isConfirmingDiscount = false;
+        $this->resetValidation('discountAmountRepeated');
+    }
+
+    /**
+     * Any change to the amount or the reason sends the manager back to the form: what was repeated or confirmed
+     * no longer matches what will be sent.
+     */
+    public function updatedDiscountAmount(): void
+    {
+        $this->isConfirmingDiscount = false;
+    }
+
+    public function updatedDiscountReason(): void
+    {
+        $this->isConfirmingDiscount = false;
+    }
+
+    public function updatedDiscountAmountRepeated(): void
+    {
+        $this->isConfirmingDiscount = false;
+    }
+
+    /**
+     * The customers of the opened incident the discount goes to, in list order.
+     *
+     * @return array<int, array{id: int, fullName: string, phoneNumber: string, hasDiscountAlready: bool}>
+     */
+    #[Computed]
+    public function discountRecipients(): array
+    {
+        return collect($this->viewedIncidentCustomerRows)
+            ->filter(fn (array $customerRow): bool => in_array($customerRow['id'], $this->discountIncidentCustomerIds, true))
+            ->map(fn (array $customerRow): array => [
+                'id' => $customerRow['id'],
+                'fullName' => $customerRow['fullName'],
+                'phoneNumber' => $customerRow['phoneNumber'],
+                'hasDiscountAlready' => $customerRow['discounts'] !== [],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * "Accorder" on the form. Without notification the discount is granted at once. With notification (which cannot
+     * be taken back once the SMS is out) the amount must be typed twice and the manager still has to confirm a recap.
+     */
+    public function submitDiscountForm(): void
+    {
+        if (! $this->userMayManageIncidents() || ! $this->userMayManageCustomerDiscounts()) {
+            return;
+        }
+
+        $this->validateDiscountForm();
+
+        if ($this->notifyCustomersOfDiscount && ! $this->isConfirmingDiscount) {
+            $this->isConfirmingDiscount = true;
+
+            return;
+        }
+
+        $this->grantDiscountToRecipients();
+    }
+
+    public function backToDiscountForm(): void
+    {
+        $this->isConfirmingDiscount = false;
+    }
+
+    private function validateDiscountForm(): void
+    {
+        $this->validate([
+            'discountAmount' => ['required', 'integer', 'min:1', 'max:'.CustomerDiscountList::MAXIMUM_DISCOUNT_AMOUNT],
+            'discountReason' => ['required', 'string', 'max:255'],
+            'discountAmountRepeated' => [$this->notifyCustomersOfDiscount ? 'required' : 'nullable', 'integer', 'same:discountAmount'],
+        ], [
+            'discountAmountRepeated.same' => 'Les deux montants ne sont pas identiques : vérifiez le montant avant d\'informer les clients.',
+            'discountAmountRepeated.required' => 'Retapez le montant pour confirmer.',
+        ], [
+            'discountAmount' => 'montant',
+            'discountReason' => 'motif',
+            'discountAmountRepeated' => 'montant répété',
+        ]);
+    }
+
+    private function grantDiscountToRecipients(): void
+    {
+        $incident = $this->viewedIncident;
+        $recipientIncidentCustomers = IncidentCustomer::query()
+            ->where('incident_id', $this->viewedIncidentId)
+            ->whereIn('id', $this->discountIncidentCustomerIds)
+            ->with(['customer', 'customerDiscounts'])
+            ->get();
+
+        if ($incident === null || $recipientIncidentCustomers->isEmpty()) {
+            $this->closeDiscountModal();
+
+            return;
+        }
+
+        $amount = (int) $this->discountAmount;
+        $reason = trim($this->discountReason);
+        $shouldNotify = $this->notifyCustomersOfDiscount;
+        $notificationService = app(NotificationService::class);
+        $grantedCount = 0;
+        $alreadyHadDiscountCount = 0;
+        $messagesToSend = [];
+
+        DB::transaction(function () use ($recipientIncidentCustomers, $amount, $reason, $shouldNotify, $notificationService, &$grantedCount, &$alreadyHadDiscountCount, &$messagesToSend): void {
+            foreach ($recipientIncidentCustomers as $incidentCustomer) {
+                // One discount per customer and incident: granting twice would pay the compensation twice.
+                if ($incidentCustomer->customerDiscounts->whereNull('cancelled_at')->isNotEmpty()) {
+                    $alreadyHadDiscountCount++;
+
+                    continue;
+                }
+
+                $hasPhoneNumber = trim((string) $incidentCustomer->customer?->phone_number) !== '';
+                $discount = CustomerDiscount::query()->create([
+                    'customer_id' => $incidentCustomer->customer_id,
+                    'incident_customer_id' => $incidentCustomer->id,
+                    'amount' => $amount,
+                    'reason' => $reason,
+                    'created_by_user_id' => auth()->id(),
+                    'notification_sent_at' => $shouldNotify && $hasPhoneNumber ? now() : null,
+                ]);
+
+                $compensationNote = 'Réduction de '.number_format($amount, 0, ',', ' ').' F sur le prochain ticket';
+                $incidentCustomer->update(['compensation_decision' => trim($incidentCustomer->compensation_decision.' '.$compensationNote)]);
+
+                if ($shouldNotify && $hasPhoneNumber) {
+                    $messagesToSend[] = [
+                        'phoneNumber' => (string) $incidentCustomer->customer->phone_number,
+                        'message' => $notificationService->discountGrantedMessage((string) $incidentCustomer->customer->prenom, $discount->amount, $reason),
+                    ];
+                }
+
+                $grantedCount++;
+            }
+        });
+
+        // Queued only once the discounts are saved, so nobody is told about a discount that does not exist.
+        foreach ($messagesToSend as $messageToSend) {
+            SendIncidentCustomerSmsJob::dispatch($messageToSend['phoneNumber'], $messageToSend['message']);
+        }
+
+        $this->closeDiscountModal();
+        unset($this->viewedIncidentCustomerRows);
+
+        $flashMessage = $grantedCount === 0
+            ? 'Aucune réduction créée : les clients choisis en ont déjà une pour cet incident.'
+            : 'Réduction de '.number_format($amount, 0, ',', ' ').' F accordée à '.$grantedCount.' client'.($grantedCount > 1 ? 's' : '').' pour leur prochain ticket'
+                .($shouldNotify ? ' ('.count($messagesToSend).' SMS en cours d\'envoi).' : ' (clients non prévenus).');
+
+        if ($alreadyHadDiscountCount > 0 && $grantedCount > 0) {
+            $flashMessage .= ' '.$alreadyHadDiscountCount.' client'.($alreadyHadDiscountCount > 1 ? 's' : '').' en avai'.($alreadyHadDiscountCount > 1 ? 'ent' : 't').' déjà une et '.($alreadyHadDiscountCount > 1 ? 'ont' : 'a').' été ignoré'.($alreadyHadDiscountCount > 1 ? 's' : '').'.';
+        }
+
+        session()->flash($grantedCount === 0 ? 'error' : 'status', $flashMessage);
+    }
+
+    private function userMayManageCustomerDiscounts(): bool
+    {
+        if (PermissionName::ManageCustomerDiscounts->allowedForCurrentUser()) {
+            return true;
+        }
+
+        session()->flash('error', PermissionName::ManageCustomerDiscounts->unauthorizedMessage());
+
+        return false;
     }
 
     /**

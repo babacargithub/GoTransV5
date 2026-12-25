@@ -84,6 +84,15 @@ class NotificationService
     }
 
     /**
+     * The SMS telling a customer a discount ("réduction": the word customers know) was granted for their next
+     * ticket, with the reason staff typed. The wording must match what the booking pages show.
+     */
+    public function discountGrantedMessage(string $customerFirstName, int $amount, string $reason): string
+    {
+        return 'Bonjour '.trim($customerFirstName).', une réduction de '.number_format($amount, 0, ',', ' ').' F vous est accordée sur votre prochain ticket Globe One Transport, pour motif : '.trim($reason).'. Elle sera déduite automatiquement lors de votre prochaine réservation.';
+    }
+
+    /**
      * Sends a back-office-written message to a phone number (e.g. the follow-up of an incident, where the
      * customer's booking may be gone) and tells whether the SMS provider accepted it.
      */

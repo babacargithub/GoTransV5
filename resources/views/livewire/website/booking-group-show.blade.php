@@ -105,6 +105,44 @@
         @endforeach
     </ul>
 
+    {{-- Total to pay, with the customers' discounts and why they have them --}}
+    @php($paymentSummary = $this->paymentSummary)
+    <div class="mt-6 rounded-2xl border border-brand-navy/15 bg-white p-4">
+        <p class="font-semibold">{{ $groupIsPaid ? 'Montant payé' : 'Total à payer' }}</p>
+
+        <ul class="mt-3 space-y-3 text-sm">
+            @foreach ($paymentSummary['lines'] as $summaryLine)
+                <li>
+                    <div class="flex justify-between gap-3">
+                        <span>{{ $summaryLine['customer_name'] }} — billet</span>
+                        <span class="whitespace-nowrap">{{ number_format($summaryLine['price_before_discounts'], 0, ',', ' ') }} F</span>
+                    </div>
+                    @foreach ($summaryLine['discounts'] as $summaryDiscount)
+                        <div class="mt-1 flex justify-between gap-3 rounded-lg bg-green-50 px-3 py-1.5 text-green-800">
+                            <span>Réduction pour motif : {{ $summaryDiscount['reason'] }}</span>
+                            <span class="whitespace-nowrap font-medium">− {{ number_format($summaryDiscount['amount'], 0, ',', ' ') }} F</span>
+                        </div>
+                    @endforeach
+                </li>
+            @endforeach
+        </ul>
+
+        <div class="mt-3 flex justify-between border-t border-brand-navy/10 pt-3 text-base font-bold">
+            <span>{{ $groupIsPaid ? 'Total payé' : 'Total à payer' }}</span>
+            <span>{{ number_format($paymentSummary['total_to_pay'], 0, ',', ' ') }} F</span>
+        </div>
+        @if (! $groupIsPaid)
+            <p class="mt-1 text-xs text-muted-foreground">
+                @if ($paymentSummary['has_discount'])
+                    Vos réductions sont déduites automatiquement. Les
+                @else
+                    Les
+                @endif
+                frais éventuels du moyen de paiement s'ajoutent à ce montant.
+            </p>
+        @endif
+    </div>
+
     {{-- Actions --}}
     <div class="mt-8">
         @if ($groupIsPaid)

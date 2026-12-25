@@ -475,6 +475,25 @@ class BusBookings extends Component
         );
     }
 
+    /**
+     * What the customer's saved discounts take off the price shown in the payment dialog (0 when they have none).
+     */
+    #[Computed]
+    public function customerDiscountDeductionForPayment(): int
+    {
+        if ($this->paymentBookingId === null) {
+            return 0;
+        }
+
+        $booking = $this->resolveBookingForActionOrFail($this->paymentBookingId);
+        $paymentMethod = in_array($this->paymentMethodChoice, [self::PAYMENT_METHOD_WAVE, self::PAYMENT_METHOD_ORANGE_MONEY], true)
+            ? $this->paymentMethodChoice
+            : self::PAYMENT_METHOD_CASH;
+
+        return (int) app(TicketManager::class)->calculateTicketPriceForBooking($booking, $paymentMethod, withCustomerDiscounts: false)
+            - (int) app(TicketManager::class)->calculateTicketPriceForBooking($booking, $paymentMethod);
+    }
+
     /* ---- free tickets ---- */
 
     #[Computed]

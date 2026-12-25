@@ -8,12 +8,15 @@ use App\Http\Requests\MobileMultipleBookingRequest;
 use App\Http\Resources\MobileTrajetDepartsResource;
 use App\Http\Resources\PaymentResponseResource;
 use App\Manager\BookingManager;
+use App\Manager\TicketManager;
 use App\Models\Amicale;
 use App\Models\AppParams;
 use App\Models\Booking;
 use App\Models\Bus;
+use App\Models\Customer;
 use App\Models\Depart;
 use App\Services\AmicaleService;
+use App\Services\CustomerDiscountService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -239,6 +242,85 @@ class StudentBooking extends Component
         return (float) ($this->selectedBus()?->ticket_price ?? 0);
     }
 
+    /**
+     * The discounts saved for each passenger, found by phone number, with the reason of each: they are deducted
+     * from that passenger's ticket at payment. Only complete, valid phone numbers are looked up.
+     *
+     * @return array<int, array{discounts: list<array{reason: string, amount: int}>, total: int}>
+     */
+    #[Computed]
+    public function passengerDiscounts(): array
+    {
+        $ticketPrice = $this->ticketPriceWithPaymentFees();
+        $discountService = app(CustomerDiscountService::class);
+        $discountsByPassengerIndex = [];
+
+        foreach ($this->passengers as $passengerIndex => $passenger) {
+            $phoneNumber = trim((string) ($passenger['phone_number'] ?? ''));
+            if ($ticketPrice <= 0 || ! preg_match(self::SENEGAL_MOBILE_REGEX, $phoneNumber)) {
+                continue;
+            }
+
+            $discounts = collect($discountService->deductionPlanFor(Customer::where('phone_number', $phoneNumber)->first(), $ticketPrice))
+                ->map(fn (array $plannedDeduction): array => ['reason' => $plannedDeduction['discount']->reason, 'amount' => $plannedDeduction['applied_amount']])
+                ->all();
+
+            if ($discounts !== []) {
+                $discountsByPassengerIndex[$passengerIndex] = ['discounts' => $discounts, 'total' => array_sum(array_column($discounts, 'amount'))];
+            }
+        }
+
+        return $discountsByPassengerIndex;
+    }
+
+    /**
+     * The summary's totals, laid out the way the customer reads them: tickets, payment method fees, discounts
+     * (with their reason), total to pay. A discount is deducted from the price including the fees, like at payment.
+     *
+     * @return array{tickets_total: int, fees_total: int, fees_percent: int, discount_lines: list<array{reason: string, amount: int}>, discounts_total: int, total_to_pay: int}
+     */
+    public function priceBreakdown(): array
+    {
+        $passengersCount = max(1, count($this->passengers));
+        $ticketsTotal = (int) $this->ticketPrice() * $passengersCount;
+        $feesTotal = ($this->ticketPriceWithPaymentFees() - (int) $this->ticketPrice()) * $passengersCount;
+        $discountLines = collect($this->passengerDiscounts)->flatMap(fn (array $passengerDiscount): array => $passengerDiscount['discounts'])->values()->all();
+        $discountsTotal = array_sum(array_column($discountLines, 'amount'));
+
+        return [
+            'tickets_total' => $ticketsTotal,
+            'fees_total' => $feesTotal,
+            'fees_percent' => (int) round($this->paymentFeesRate() * 100),
+            'discount_lines' => $discountLines,
+            'discounts_total' => $discountsTotal,
+            'total_to_pay' => $ticketsTotal + $feesTotal - $discountsTotal,
+        ];
+    }
+
+    public function totalToPayAfterDiscounts(): int
+    {
+        return $this->priceBreakdown()['total_to_pay'];
+    }
+
+    private function paymentFeesRate(): float
+    {
+        return match ($this->paymentMethod) {
+            'wave' => TicketManager::WAVE_FEES,
+            'om' => TicketManager::OM_FEES,
+            default => 0.0,
+        };
+    }
+
+    /**
+     * One ticket's price with the fees of the chosen payment method, as computed at payment.
+     */
+    private function ticketPriceWithPaymentFees(): int
+    {
+        $ticketPrice = (int) $this->ticketPrice();
+
+        return (int) ($ticketPrice + $ticketPrice * $this->paymentFeesRate());
+    }
+
     #[Computed]
     public function bookingIsOpen(): bool
     {
@@ -256,7 +338,7 @@ class StudentBooking extends Component
             ?? "N.B. Le ticket n'est pas remboursable !";
 
         return strtr($template, [
-            '{ticketPrice}' => number_format($this->totalTicketPrice(), 0, ',', ' '),
+            '{ticketPrice}' => number_format($this->totalToPayAfterDiscounts(), 0, ',', ' '),
             '{payment_method}' => $this->paymentMethodLabel(),
         ]);
     }
@@ -799,7 +881,7 @@ class StudentBooking extends Component
         return $this->ticketPrice() * max(1, count($this->passengers));
     }
 
-    private function paymentMethodLabel(): string
+    public function paymentMethodLabel(): string
     {
         return $this->paymentMethod === 'om' ? 'Orange Money' : 'Wave';
     }

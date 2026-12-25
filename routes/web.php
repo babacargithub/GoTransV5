@@ -40,6 +40,7 @@ use App\Livewire\BackOffice\CaisseBalancesPage;
 use App\Livewire\BackOffice\CreateDepart;
 use App\Livewire\BackOffice\CreatePointDep;
 use App\Livewire\BackOffice\CustomerCategoryList;
+use App\Livewire\BackOffice\CustomerDiscountList;
 use App\Livewire\BackOffice\CustomerList;
 use App\Livewire\BackOffice\CustomerTagList;
 use App\Livewire\BackOffice\DepartCostReportList;
@@ -286,6 +287,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('clients', CustomerList::class)->name('customers.index');
     Route::get('clients/categories', CustomerCategoryList::class)->name('customer-categories.index');
     Route::get('clients/etiquettes', CustomerTagList::class)->name('customer-tags.index');
+    Route::get('clients/remises', CustomerDiscountList::class)->name('customer-discounts.index');
     Route::get('clients/incidents', IncidentList::class)->name('incidents.index');
     Route::get('clients/incidents/{incident}/customers-export', IncidentCustomersExportController::class)
         ->name('incidents.customers-export');

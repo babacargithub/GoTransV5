@@ -7,6 +7,7 @@ use App\Livewire\Website\StudentBooking;
 use App\Manager\BookingManager;
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\CustomerDiscount;
 use App\Models\Depart;
 use App\Models\Destination;
 use App\Models\HeureDepart;
@@ -150,6 +151,71 @@ class StudentBookingFormTest extends TestCase
             ->assertHasErrors('passengers.0.phone_number')
             ->set('passengers.0.phone_number', '771234567')
             ->assertHasNoErrors('passengers.0.phone_number');
+    }
+
+    public function test_a_passenger_with_a_saved_discount_sees_it_with_its_reason_and_the_reduced_total(): void
+    {
+        ['depart' => $depart] = $this->createBookableDepart();
+        $customer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diop', 'phone_number' => '771234599', 'last_active' => now()]);
+        CustomerDiscount::factory()->create(['customer_id' => $customer->id, 'amount' => 1000, 'reason' => 'Bus en panne le 24/12']);
+
+        $form = Livewire::test(StudentBooking::class, ['depart' => $depart])
+            ->set('passengersCount', 2)
+            ->set('passengers.0.phone_number', '771234599')
+            ->set('passengers.1.phone_number', '781234588');
+
+        $form->assertSee('Une réduction de 1 000 CFA est accordée à ce client au prochain ticket pour motif : Bus en panne le 24/12');
+        $this->assertSame(7000, $form->instance()->totalToPayAfterDiscounts());
+    }
+
+    public function test_the_summary_totals_are_laid_out_as_tickets_fees_discounts_and_total_to_pay(): void
+    {
+        ['depart' => $depart] = $this->createBookableDepart();
+        $customer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diop', 'phone_number' => '771234599', 'last_active' => now()]);
+        CustomerDiscount::factory()->create(['customer_id' => $customer->id, 'amount' => 1000, 'reason' => 'Bus en panne le 24/12']);
+
+        $form = Livewire::test(StudentBooking::class, ['depart' => $depart])
+            ->set('passengersCount', 2)
+            ->set('passengers.0.phone_number', '771234599')
+            ->set('passengers.1.phone_number', '781234588')
+            ->set('paymentMethod', 'om')
+            ->set('orangeMoneyNumber', '771234500');
+
+        $pointDepId = PointDep::where('trajet_id', $depart->trajet_id)->firstOrFail()->id;
+        $form->set('passengers.0.full_name', 'Awa Diop')
+            ->set('passengers.1.full_name', 'Modou Fall')
+            ->set('passengers.0.point_dep_id', $pointDepId)
+            ->set('passengers.1.point_dep_id', $pointDepId)
+            ->call('reviewBooking')
+            ->assertHasNoErrors()
+            ->assertSee('Prix des billets (2 × 4 000 CFA)')
+            ->assertSee('Frais de paiement Orange Money (1 %)')
+            ->assertSee('Réduction pour motif : Bus en panne le 24/12')
+            ->assertSee('Total à payer')
+            ->assertSee('7 080 CFA');
+
+        $this->assertSame([
+            'tickets_total' => 8000,
+            'fees_total' => 80,
+            'fees_percent' => 1,
+            'discount_lines' => [['reason' => 'Bus en panne le 24/12', 'amount' => 1000]],
+            'discounts_total' => 1000,
+            'total_to_pay' => 7080,
+        ], $form->instance()->priceBreakdown());
+    }
+
+    public function test_no_discount_is_shown_for_an_incomplete_phone_number_or_a_customer_without_discount(): void
+    {
+        ['depart' => $depart] = $this->createBookableDepart();
+        $customer = Customer::create(['prenom' => 'Awa', 'nom' => 'Diop', 'phone_number' => '771234599', 'last_active' => now()]);
+        CustomerDiscount::factory()->create(['customer_id' => $customer->id, 'amount' => 1000, 'reason' => 'Bus en panne']);
+
+        Livewire::test(StudentBooking::class, ['depart' => $depart])
+            ->set('passengersCount', 1)
+            ->set('passengers.0.phone_number', '7712345')
+            ->assertDontSee('Une réduction de')
+            ->set('passengers.0.phone_number', '781234588')
+            ->assertDontSee('Une réduction de');
     }
 
     /**

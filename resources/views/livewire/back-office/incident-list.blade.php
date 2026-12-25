@@ -280,6 +280,34 @@
                         @endif
                     </div>
 
+                    <div>
+                        <flux:button size="sm" icon="user-plus" wire:click="toggleAddCustomerForm">Ajouter un client</flux:button>
+
+                        @if ($showAddCustomerForm)
+                            <div class="mt-3 space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                                <flux:field>
+                                    <flux:label>Rechercher un client (nom ou numéro de téléphone)</flux:label>
+                                    <flux:input wire:model.live.debounce.300ms="addCustomerSearchQuery" icon="magnifying-glass" placeholder="3 caractères minimum" autocomplete="off" clearable />
+                                    <flux:error name="addCustomerSearchQuery" />
+                                </flux:field>
+
+                                @if (mb_strlen(trim($addCustomerSearchQuery)) >= 3 && count($this->addCustomerSearchResults) === 0)
+                                    <flux:text class="text-sm">Aucun client trouvé (ou déjà dans cet incident).</flux:text>
+                                @endif
+
+                                @foreach ($this->addCustomerSearchResults as $searchedCustomer)
+                                    <button type="button" wire:key="incident-add-customer-{{ $searchedCustomer['id'] }}" wire:click="addCustomerToViewedIncident({{ $searchedCustomer['id'] }})" class="flex w-full items-center justify-between rounded-lg border border-zinc-200 px-3 py-2 text-left hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                                        <span>
+                                            <span class="block font-medium">{{ $searchedCustomer['fullName'] }} · {{ $searchedCustomer['phoneNumber'] }}</span>
+                                            <span class="block text-xs text-zinc-500">{{ $searchedCustomer['bookingLabel'] }}@if ($searchedCustomer['customerSinceLabel']) · client depuis {{ $searchedCustomer['customerSinceLabel'] }}@endif</span>
+                                        </span>
+                                        <span class="text-xs font-medium text-indigo-600">Ajouter</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
                     @php($selectedCustomerIds = $this->selectedCustomerIdsOfViewedIncident)
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-2">
@@ -309,6 +337,11 @@
                                 <flux:button size="sm" icon="chat-bubble-left-ellipsis" variant="primary" wire:click="openSmsModalForSelectedCustomers">
                                     Envoyer un SMS
                                 </flux:button>
+                                @if (\App\Enums\PermissionName::ManageCustomerDiscounts->allowedForCurrentUser())
+                                    <flux:button size="sm" icon="receipt-percent" variant="primary" color="green" wire:click="openDiscountModalForSelectedCustomers">
+                                        Accorder une réduction de ticket
+                                    </flux:button>
+                                @endif
                                 <flux:button size="sm" icon="user-minus" variant="danger"
                                              wire:click="removeSelectedCustomers"
                                              wire:confirm="Retirer {{ count($selectedCustomerIds) }} client(s) de cet incident ? Leur suivi (état, notes, compensation) sera supprimé.">
@@ -363,6 +396,11 @@
                                                 @if ($customerRow['seatNumber']) siège {{ $customerRow['seatNumber'] }} @endif
                                                 @if ($customerRow['busName']) · {{ $customerRow['busName'] }} @endif
                                             </div>
+                                            @foreach ($customerRow['discounts'] as $customerRowDiscount)
+                                                <div class="text-xs font-normal text-green-700 dark:text-green-400">
+                                                    Réduction {{ number_format($customerRowDiscount['amount'], 0, ',', ' ') }} F · {{ $customerRowDiscount['isUsed'] ? 'utilisée' : 'à utiliser' }}{{ $customerRowDiscount['wasNotified'] ? ' · client prévenu' : ' · client non prévenu' }}
+                                                </div>
+                                            @endforeach
                                             @if ($customerRow['otherDepartLabel'])
                                                 <div class="text-xs font-normal text-indigo-600 dark:text-indigo-400">départ : {{ $customerRow['otherDepartLabel'] }}</div>
                                             @endif
@@ -465,6 +503,82 @@
                     <flux:button type="button" variant="ghost" wire:click="closeSmsModal">Annuler</flux:button>
                     <flux:button type="submit" variant="primary" icon="paper-airplane" wire:loading.attr="disabled" wire:target="sendSmsToRecipients">{{ count($this->smsRecipients) > 1 ? 'Envoyer à '.count($this->smsRecipients).' clients' : 'Envoyer le SMS' }}</flux:button>
                 </div>
+            </form>
+        @endif
+    </flux:modal>
+
+    {{-- Accorder une réduction de ticket aux clients cochés --}}
+    <flux:modal wire:model.self="showDiscountModal" wire:key="incident-discount-modal" class="w-full max-w-lg">
+        @if ($showDiscountModal && count($this->discountRecipients) > 0)
+            @php($discountRecipients = $this->discountRecipients)
+            <form wire:submit="submitDiscountForm" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">Accorder une réduction de ticket</flux:heading>
+                    <flux:text class="mt-1">
+                        {{ count($discountRecipients) === 1 ? $discountRecipients[0]['fullName'] : count($discountRecipients).' clients : '.collect($discountRecipients)->pluck('fullName')->join(', ') }}
+                    </flux:text>
+                </div>
+
+                @if (collect($discountRecipients)->contains('hasDiscountAlready', true))
+                    <flux:callout variant="warning" icon="exclamation-triangle">
+                        <flux:callout.text>{{ collect($discountRecipients)->where('hasDiscountAlready', true)->pluck('fullName')->join(', ') }} : réduction déjà accordée pour cet incident, ces clients seront ignorés.</flux:callout.text>
+                    </flux:callout>
+                @endif
+
+                @if (! $isConfirmingDiscount)
+                    <flux:text class="text-sm">La réduction est déduite automatiquement du prochain ticket payé par chaque client.</flux:text>
+
+                    <flux:field>
+                        <flux:label>Montant de la réduction (F) par client</flux:label>
+                        <x-back-office.money-input property="discountAmount" :value="$discountAmount === null ? '' : number_format($discountAmount, 0, ',', ' ')" />
+                        <flux:error name="discountAmount" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>Motif (visible par le client)</flux:label>
+                        <flux:input wire:model.live.debounce.300ms="discountReason" maxlength="255" placeholder="Ex : Bus tombé en panne" />
+                        <flux:error name="discountReason" />
+                    </flux:field>
+
+                    <flux:field variant="inline">
+                        <flux:checkbox wire:model.live="notifyCustomersOfDiscount" />
+                        <flux:label>Envoyer une notification (SMS) aux clients</flux:label>
+                    </flux:field>
+
+                    @if ($notifyCustomersOfDiscount)
+                        <flux:callout variant="danger" icon="exclamation-triangle">
+                            <flux:callout.heading>Attention : un SMS ne peut pas être rattrapé</flux:callout.heading>
+                            <flux:callout.text>Si le montant est faux, les clients auront déjà reçu le SMS et il faudra corriger auprès d'eux. Retapez le montant pour vérifier.</flux:callout.text>
+                        </flux:callout>
+
+                        <flux:field>
+                            <flux:label>Retapez le montant de la réduction (F)</flux:label>
+                            <x-back-office.money-input property="discountAmountRepeated" :value="$discountAmountRepeated === null ? '' : number_format($discountAmountRepeated, 0, ',', ' ')" />
+                            <flux:error name="discountAmountRepeated" />
+                        </flux:field>
+                    @endif
+
+                    <div class="flex justify-end gap-2">
+                        <flux:button type="button" variant="ghost" wire:click="closeDiscountModal">Annuler</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="submitDiscountForm">{{ $notifyCustomersOfDiscount ? 'Continuer' : 'Accorder la réduction' }}</flux:button>
+                    </div>
+                @else
+                    <flux:callout variant="danger" icon="exclamation-triangle">
+                        <flux:callout.heading>Confirmez avant l'envoi</flux:callout.heading>
+                        <flux:callout.text>
+                            {{ count($discountRecipients) }} client{{ count($discountRecipients) > 1 ? 's' : '' }} recevr{{ count($discountRecipients) > 1 ? 'ont' : 'a' }} immédiatement ce SMS. Cette action est définitive : relisez le montant et le motif.
+                        </flux:callout.text>
+                    </flux:callout>
+
+                    <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800">
+                        <flux:text class="whitespace-pre-line">Une réduction de {{ number_format((int) $discountAmount, 0, ',', ' ') }} F est accordée à {{ count($discountRecipients) === 1 ? 'ce client' : 'ces '.count($discountRecipients).' clients' }} sur le prochain ticket, pour motif : {{ $discountReason }}</flux:text>
+                    </div>
+
+                    <div class="flex justify-end gap-2">
+                        <flux:button type="button" variant="ghost" wire:click="backToDiscountForm">Retour</flux:button>
+                        <flux:button type="submit" variant="danger" icon="paper-airplane" wire:loading.attr="disabled" wire:target="submitDiscountForm">Confirmer : accorder et envoyer le SMS</flux:button>
+                    </div>
+                @endif
             </form>
         @endif
     </flux:modal>

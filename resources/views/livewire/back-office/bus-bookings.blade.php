@@ -289,7 +289,7 @@
                     <flux:switch
                         wire:model.live="isSellingAtDiscountedPrice"
                         label="Vendre à prix réduit"
-                        :description="'Prix normal : '.number_format((int) $this->standardTicketPriceForPayment, 0, ',', ' ').' F'"
+                        :description="'Prix normal : '.number_format((int) $this->standardTicketPriceForPayment, 0, ',', ' ').' F'.($this->customerDiscountDeductionForPayment > 0 ? ' (après remise client de '.number_format($this->customerDiscountDeductionForPayment, 0, ',', ' ').' F)' : '')"
                     />
                     @if ($isSellingAtDiscountedPrice)
                         <flux:field>

@@ -4,8 +4,11 @@ namespace App\Livewire\Website;
 
 use App\Http\Controllers\MobileAppController;
 use App\Http\Resources\PaymentResponseResource;
+use App\Manager\TicketManager;
 use App\Models\AppParams;
 use App\Models\Booking;
+use App\Models\CustomerDiscount;
+use App\Services\CustomerDiscountService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
@@ -85,6 +88,54 @@ class BookingGroupShow extends Component
         }
 
         return $firstBooking->amicale?->displayedDepartName($depart) ?? (string) $depart->name;
+    }
+
+    /**
+     * What the group pays, with the customers' discounts and the reason of each: the amounts to be deducted while
+     * unpaid, the ones really deducted once paid. Shown only here, on the page addressed by the group's private
+     * UUID, so a discount's reason is never revealed to someone who merely typed a phone number.
+     *
+     * @return array{lines: list<array{customer_name: string, price_before_discounts: int, discounts: list<array{reason: string, amount: int}>, price_to_pay: int}>, total_to_pay: int, has_discount: bool}
+     */
+    #[Computed]
+    public function paymentSummary(): array
+    {
+        $ticketManager = app(TicketManager::class);
+        $discountService = app(CustomerDiscountService::class);
+
+        $lines = $this->bookings->map(function (Booking $booking) use ($ticketManager, $discountService): array {
+            if ($booking->hasTicket()) {
+                $discounts = CustomerDiscount::query()->where('used_on_booking_id', $booking->id)->orderBy('id')->get()
+                    ->map(fn (CustomerDiscount $discount): array => ['reason' => $discount->reason, 'amount' => (int) $discount->applied_amount])
+                    ->all();
+                $pricePaid = (int) $booking->ticket->price;
+
+                return [
+                    'customer_name' => $booking->customer->full_name,
+                    'price_before_discounts' => $pricePaid + array_sum(array_column($discounts, 'amount')),
+                    'discounts' => $discounts,
+                    'price_to_pay' => $pricePaid,
+                ];
+            }
+
+            $priceBeforeDiscounts = $ticketManager->calculateTicketPriceForBooking($booking, withCustomerDiscounts: false);
+            $discounts = collect($discountService->deductionPlanFor($booking->customer, $priceBeforeDiscounts))
+                ->map(fn (array $plannedDeduction): array => ['reason' => $plannedDeduction['discount']->reason, 'amount' => $plannedDeduction['applied_amount']])
+                ->all();
+
+            return [
+                'customer_name' => $booking->customer->full_name,
+                'price_before_discounts' => $priceBeforeDiscounts,
+                'discounts' => $discounts,
+                'price_to_pay' => $priceBeforeDiscounts - array_sum(array_column($discounts, 'amount')),
+            ];
+        })->all();
+
+        return [
+            'lines' => $lines,
+            'total_to_pay' => array_sum(array_column($lines, 'price_to_pay')),
+            'has_discount' => collect($lines)->contains(fn (array $line): bool => $line['discounts'] !== []),
+        ];
     }
 
     #[Computed]

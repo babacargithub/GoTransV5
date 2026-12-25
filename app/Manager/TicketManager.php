@@ -10,6 +10,7 @@ use App\Models\Bus;
 use App\Models\PointDep;
 use App\Models\PointDepBus;
 use App\Models\Ticket;
+use App\Services\CustomerDiscountService;
 use App\Services\NotificationService;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
@@ -35,10 +36,24 @@ class TicketManager
     }
 
     /**
+     * The price the customer of this booking pays: the ticket price minus the discounts saved for them (see
+     * CustomerDiscountService). Pass $withCustomerDiscounts = false for the price before those discounts.
+     *
      * @param  null  $paymentMethod
      */
     public function calculateTicketPriceForBooking(Booking $booking, $paymentMethod = null, bool $isForCheckout =
-    true): int
+    true, bool $withCustomerDiscounts = true): int
+    {
+        $priceBeforeCustomerDiscounts = $this->calculateTicketPriceBeforeCustomerDiscounts($booking, $paymentMethod, $isForCheckout);
+        if (! $withCustomerDiscounts) {
+            return $priceBeforeCustomerDiscounts;
+        }
+
+        return $priceBeforeCustomerDiscounts
+            - app(CustomerDiscountService::class)->totalDeductionFor($booking->customer, $priceBeforeCustomerDiscounts);
+    }
+
+    private function calculateTicketPriceBeforeCustomerDiscounts(Booking $booking, $paymentMethod, bool $isForCheckout): int
     {
         return $this->calculateTicketPrice(
             $booking->bus,

@@ -12,6 +12,7 @@ use App\Livewire\BackOffice\IncidentList;
 use App\Models\Booking;
 use App\Models\Bus;
 use App\Models\Customer;
+use App\Models\CustomerDiscount;
 use App\Models\Depart;
 use App\Models\Destination;
 use App\Models\HeureDepart;
@@ -20,6 +21,7 @@ use App\Models\IncidentCustomer;
 use App\Models\IncidentType;
 use App\Models\PointDep;
 use App\Models\Trajet;
+use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
@@ -804,5 +806,205 @@ class IncidentListPageTest extends TestCase
             ->assertDontSee('Tout sélectionner')
             ->call('reportIncidentForSelectedBookings')
             ->assertNoRedirect();
+    }
+
+    /**
+     * @return array{incident: Incident, incidentCustomers: array<int, IncidentCustomer>}
+     */
+    private function createIncidentWithTwoCustomers(): array
+    {
+        ['depart' => $depart, 'bookingsOfBusSeven' => $bookings] = $this->createDepartWithTwoBuses();
+        $incident = Incident::factory()->create(['depart_id' => $depart->id, 'title' => 'Panne de bus']);
+        $incidentCustomers = collect([$bookings[0], $bookings[1]])->map(fn ($booking) => IncidentCustomer::factory()->create([
+            'incident_id' => $incident->id,
+            'customer_id' => $booking->customer_id,
+            'booking_id' => $booking->id,
+        ]))->all();
+
+        return ['incident' => $incident, 'incidentCustomers' => $incidentCustomers];
+    }
+
+    private function discountManagerUser(): User
+    {
+        return $this->createUserWithPermissions([PermissionName::ManageIncidents->value, PermissionName::ManageCustomerDiscounts->value]);
+    }
+
+    public function test_a_discount_is_granted_to_the_ticked_customers_without_notifying_them(): void
+    {
+        ['incident' => $incident, 'incidentCustomers' => $incidentCustomers] = $this->createIncidentWithTwoCustomers();
+        Queue::fake();
+
+        Livewire::actingAs($this->discountManagerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('selectedIncidentCustomerIds', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])
+            ->call('openDiscountModalForSelectedCustomers')
+            ->assertSet('showDiscountModal', true)
+            ->set('discountAmount', 1500)
+            ->set('discountReason', 'Bus tombé en panne')
+            ->call('submitDiscountForm')
+            ->assertHasNoErrors()
+            ->assertSet('showDiscountModal', false);
+
+        foreach ($incidentCustomers as $incidentCustomer) {
+            $discount = CustomerDiscount::query()->where('incident_customer_id', $incidentCustomer->id)->sole();
+            $this->assertSame($incidentCustomer->customer_id, $discount->customer_id);
+            $this->assertSame(1500, $discount->amount);
+            $this->assertSame('Bus tombé en panne', $discount->reason);
+            $this->assertNull($discount->notification_sent_at);
+            $this->assertStringContainsString('Réduction de 1 500 F', (string) $incidentCustomer->fresh()->compensation_decision);
+        }
+        Queue::assertNotPushed(SendIncidentCustomerSmsJob::class);
+    }
+
+    public function test_notifying_requires_the_amount_twice_then_a_confirmation_before_anything_is_saved_or_sent(): void
+    {
+        ['incident' => $incident, 'incidentCustomers' => $incidentCustomers] = $this->createIncidentWithTwoCustomers();
+        Queue::fake();
+
+        $page = Livewire::actingAs($this->discountManagerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('selectedIncidentCustomerIds', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])
+            ->call('openDiscountModalForSelectedCustomers')
+            ->set('discountAmount', 1500)
+            ->set('discountReason', 'Bus tombé en panne')
+            ->set('notifyCustomersOfDiscount', true)
+            ->call('submitDiscountForm')
+            ->assertHasErrors('discountAmountRepeated')
+            ->set('discountAmountRepeated', 15000)
+            ->call('submitDiscountForm')
+            ->assertHasErrors('discountAmountRepeated');
+
+        $this->assertSame(0, CustomerDiscount::query()->whereIn('incident_customer_id', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])->count());
+
+        $page->set('discountAmountRepeated', 1500)
+            ->call('submitDiscountForm')
+            ->assertHasNoErrors()
+            ->assertSet('isConfirmingDiscount', true)
+            ->assertSet('showDiscountModal', true);
+
+        $this->assertSame(0, CustomerDiscount::query()->whereIn('incident_customer_id', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])->count());
+        Queue::assertNotPushed(SendIncidentCustomerSmsJob::class);
+
+        $page->call('submitDiscountForm')->assertSet('showDiscountModal', false);
+
+        $this->assertSame(2, CustomerDiscount::query()->whereIn('incident_customer_id', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])->whereNotNull('notification_sent_at')->count());
+        Queue::assertPushed(SendIncidentCustomerSmsJob::class, 2);
+        Queue::assertPushed(SendIncidentCustomerSmsJob::class, function (SendIncidentCustomerSmsJob $job): bool {
+            $message = (new ReflectionClass($job))->getProperty('message')->getValue($job);
+
+            return str_contains($message, 'une réduction de 1 500 F vous est accordée') && str_contains($message, 'pour motif : Bus tombé en panne');
+        });
+    }
+
+    public function test_changing_the_amount_on_the_recap_step_sends_the_manager_back_to_the_form(): void
+    {
+        ['incident' => $incident, 'incidentCustomers' => $incidentCustomers] = $this->createIncidentWithTwoCustomers();
+
+        Livewire::actingAs($this->discountManagerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('selectedIncidentCustomerIds', [$incidentCustomers[0]->id])
+            ->call('openDiscountModalForSelectedCustomers')
+            ->set('discountAmount', 1500)
+            ->set('discountReason', 'Panne')
+            ->set('notifyCustomersOfDiscount', true)
+            ->set('discountAmountRepeated', 1500)
+            ->call('submitDiscountForm')
+            ->assertSet('isConfirmingDiscount', true)
+            ->set('discountAmount', 9500)
+            ->assertSet('isConfirmingDiscount', false);
+    }
+
+    public function test_a_customer_who_already_has_a_discount_for_the_incident_is_not_given_a_second_one(): void
+    {
+        ['incident' => $incident, 'incidentCustomers' => $incidentCustomers] = $this->createIncidentWithTwoCustomers();
+        CustomerDiscount::factory()->create(['customer_id' => $incidentCustomers[0]->customer_id, 'incident_customer_id' => $incidentCustomers[0]->id, 'amount' => 500]);
+
+        Livewire::actingAs($this->discountManagerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('selectedIncidentCustomerIds', [$incidentCustomers[0]->id, $incidentCustomers[1]->id])
+            ->call('openDiscountModalForSelectedCustomers')
+            ->set('discountAmount', 1500)
+            ->set('discountReason', 'Panne')
+            ->call('submitDiscountForm');
+
+        $this->assertSame(1, CustomerDiscount::query()->where('incident_customer_id', $incidentCustomers[0]->id)->count());
+        $this->assertSame(1500, CustomerDiscount::query()->where('incident_customer_id', $incidentCustomers[1]->id)->sole()->amount);
+    }
+
+    public function test_staff_without_the_discount_permission_cannot_grant_one(): void
+    {
+        ['incident' => $incident, 'incidentCustomers' => $incidentCustomers] = $this->createIncidentWithTwoCustomers();
+
+        Livewire::actingAs($this->managerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('selectedIncidentCustomerIds', [$incidentCustomers[0]->id])
+            ->call('openDiscountModalForSelectedCustomers')
+            ->assertSet('showDiscountModal', false);
+
+        $this->assertSame(0, CustomerDiscount::query()->where('incident_customer_id', $incidentCustomers[0]->id)->count());
+    }
+
+    public function test_customers_are_searched_as_the_manager_types_and_the_picked_one_is_added_and_linked_to_their_booking(): void
+    {
+        ['depart' => $depart, 'bookingsOfBusSeven' => $bookings] = $this->createDepartWithTwoBuses();
+        $incident = Incident::factory()->create(['depart_id' => $depart->id]);
+        $customer = $bookings[0]->customer;
+        IncidentCustomer::factory()->create(['incident_id' => $incident->id, 'customer_id' => $bookings[1]->customer_id, 'booking_id' => $bookings[1]->id]);
+
+        $page = Livewire::actingAs($this->managerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->call('toggleAddCustomerForm')
+            ->set('addCustomerSearchQuery', '77')
+            ->assertSet('addCustomerSearchResults', [])
+            ->set('addCustomerSearchQuery', substr((string) $customer->phone_number, -7))
+            ->assertSee(normalize_passenger_display_name((string) $customer->full_name))
+            ->assertSee('Réservation sur ce départ : Bus Nº7');
+
+        $this->assertSame([$customer->id], array_column($page->instance()->addCustomerSearchResults, 'id'));
+
+        $page->call('addCustomerToViewedIncident', $customer->id)
+            ->assertHasNoErrors()
+            ->assertSet('showAddCustomerForm', false);
+
+        $addedCustomer = IncidentCustomer::query()->where('incident_id', $incident->id)->where('customer_id', $customer->id)->sole();
+        $this->assertSame($bookings[0]->id, $addedCustomer->booking_id);
+    }
+
+    public function test_a_customer_already_in_the_incident_is_not_offered_nor_added_twice(): void
+    {
+        ['depart' => $depart, 'bookingsOfBusSeven' => $bookings] = $this->createDepartWithTwoBuses();
+        $incident = Incident::factory()->create(['depart_id' => $depart->id]);
+        IncidentCustomer::factory()->create(['incident_id' => $incident->id, 'customer_id' => $bookings[0]->customer_id, 'booking_id' => $bookings[0]->id]);
+
+        $page = Livewire::actingAs($this->managerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->set('addCustomerSearchQuery', (string) $bookings[0]->customer->phone_number)
+            ->assertSet('addCustomerSearchResults', [])
+            ->call('addCustomerToViewedIncident', $bookings[0]->customer_id)
+            ->assertHasErrors('addCustomerSearchQuery');
+
+        $this->assertSame(1, IncidentCustomer::query()->where('incident_id', $incident->id)->count());
+    }
+
+    public function test_a_second_customer_cannot_be_added_to_a_single_customer_incident(): void
+    {
+        ['depart' => $depart, 'bookingsOfBusSeven' => $bookings] = $this->createDepartWithTwoBuses();
+        $incident = Incident::factory()->create(['depart_id' => $depart->id, 'scope' => IncidentScope::SingleCustomer]);
+        IncidentCustomer::factory()->create(['incident_id' => $incident->id, 'customer_id' => $bookings[0]->customer_id, 'booking_id' => $bookings[0]->id]);
+
+        Livewire::actingAs($this->managerUser())
+            ->test(IncidentList::class)
+            ->call('openCustomersModal', $incident->id)
+            ->call('addCustomerToViewedIncident', $bookings[1]->customer_id)
+            ->assertHasErrors('addCustomerSearchQuery');
+
+        $this->assertSame(1, IncidentCustomer::query()->where('incident_id', $incident->id)->count());
     }
 }
