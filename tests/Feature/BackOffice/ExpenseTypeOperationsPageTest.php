@@ -96,6 +96,51 @@ class ExpenseTypeOperationsPageTest extends TestCase
         $component->assertSee('Non classé');
     }
 
+    public function test_the_all_page_lists_every_expense_with_its_type_and_the_grand_total(): void
+    {
+        $airtimeType = ExpenseType::factory()->create(['name' => 'Airtime tous (test)']);
+        $this->spend(10_000, 'Airtime tous', $airtimeType);
+        $this->spend(3_000, 'Sans type tous', null);
+        $from = now()->startOfMonth()->toDateString();
+        $to = now()->endOfMonth()->toDateString();
+
+        $this->actingAs($this->createUserWithFullAccess())
+            ->get(route('back-office.expense-types.all-operations', ['du' => $from, 'au' => $to]))
+            ->assertOk();
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->withQueryParams(['du' => $from, 'au' => $to])
+            ->test(ExpenseTypeOperations::class)
+            ->set('showsAllExpenseTypes', true);
+
+        $typeNamesByLabel = array_column($component->instance()->operationRows, 'expenseTypeName', 'label');
+        $this->assertSame('Airtime tous (test)', $typeNamesByLabel['Airtime tous']);
+        $this->assertSame('Non classé', $typeNamesByLabel['Sans type tous']);
+        $this->assertGreaterThanOrEqual(13_000, $component->instance()->totalAmount);
+        $component->assertSee('Toutes les dépenses');
+    }
+
+    public function test_changing_the_type_select_navigates_to_that_type_keeping_the_period(): void
+    {
+        $airtimeType = ExpenseType::factory()->create();
+        $otherType = ExpenseType::factory()->create();
+        $period = ['du' => '2026-12-01', 'au' => '2026-12-31'];
+
+        $component = Livewire::actingAs($this->createUserWithFullAccess())
+            ->withQueryParams($period)
+            ->test(ExpenseTypeOperations::class, ['expenseType' => $airtimeType])
+            ->assertSet('selectedExpenseTypeFilter', (string) $airtimeType->id);
+
+        $component->set('selectedExpenseTypeFilter', (string) $otherType->id)
+            ->assertRedirect(route('back-office.expense-types.operations', ['expenseType' => $otherType->id] + $period));
+
+        $component->set('selectedExpenseTypeFilter', ExpenseTypeOperations::FILTER_ALL)
+            ->assertRedirect(route('back-office.expense-types.all-operations', $period));
+
+        $component->set('selectedExpenseTypeFilter', ExpenseTypeOperations::FILTER_UNCLASSIFIED)
+            ->assertRedirect(route('back-office.expense-types.unclassified-operations', $period));
+    }
+
     public function test_the_balance_sheet_lines_link_to_the_operations_page_on_the_same_period(): void
     {
         $airtimeType = ExpenseType::factory()->create(['name' => 'Airtime lien (test)']);

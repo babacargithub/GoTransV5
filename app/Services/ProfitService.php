@@ -173,6 +173,20 @@ class ProfitService
     }
 
     /**
+     * Every expense operation counted in the report, whatever its type, newest first.
+     *
+     * @return Collection<int, AccountTransaction>
+     */
+    public function allExpenseOperations(?string $dateFrom = null, ?string $dateTo = null): Collection
+    {
+        return $this->categoryQuery(AccountTransactionCategory::Expense, $dateFrom, $dateTo)
+            ->with(['account', 'user', 'expenseType'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
      * @return Builder<AccountTransaction>
      */
     private function categoryQuery(AccountTransactionCategory $category, ?string $dateFrom, ?string $dateTo, bool $excludeTicketLedgerEntries = false): Builder

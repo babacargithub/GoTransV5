@@ -307,6 +307,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('reserves', ReservesPage::class)->name('reserves.index');
     Route::get('depenses', ExpenseManagement::class)->name('depenses.index');
     Route::get('expense-types', ExpenseTypeList::class)->name('expense-types.index');
+    Route::get('expense-types/all/operations', ExpenseTypeOperations::class)->name('expense-types.all-operations');
     Route::get('expense-types/unclassified/operations', ExpenseTypeOperations::class)->name('expense-types.unclassified-operations');
     Route::get('expense-types/{expenseType}/operations', ExpenseTypeOperations::class)->name('expense-types.operations');
     Route::get('paiements-om', OrangeMoneyPage::class)->name('paiements-om.index');
