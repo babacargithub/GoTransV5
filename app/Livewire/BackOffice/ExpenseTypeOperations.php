@@ -9,6 +9,7 @@ use App\Models\CaisseTransaction;
 use App\Models\ExpenseType;
 use App\Services\ProfitService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -25,7 +26,16 @@ use Livewire\Component;
 #[Layout('components.layouts.back-office')]
 class ExpenseTypeOperations extends Component
 {
+    public const FILTER_ALL = 'all';
+
+    public const FILTER_UNCLASSIFIED = 'unclassified';
+
     public ?ExpenseType $expenseType = null;
+
+    public bool $showsAllExpenseTypes = false;
+
+    /** One of FILTER_ALL, FILTER_UNCLASSIFIED or an expense type id, as bound to the type select. */
+    public string $selectedExpenseTypeFilter = self::FILTER_UNCLASSIFIED;
 
     #[Url(as: 'du')]
     public string $dateFrom = '';
@@ -38,10 +48,44 @@ class ExpenseTypeOperations extends Component
         PermissionName::FullAccess->authorizeForCurrentUser();
 
         $this->expenseType = $expenseType;
+        $this->showsAllExpenseTypes = request()->routeIs('back-office.expense-types.all-operations');
+        $this->selectedExpenseTypeFilter = $this->showsAllExpenseTypes
+            ? self::FILTER_ALL
+            : ($expenseType?->id !== null ? (string) $expenseType->id : self::FILTER_UNCLASSIFIED);
+    }
+
+    /**
+     * Switch to another expense type (or "Tous") on the same period, through the page's own URLs so the
+     * address stays shareable and the back button keeps working.
+     */
+    public function updatedSelectedExpenseTypeFilter(string $selectedFilter): void
+    {
+        $periodQuery = array_filter(['du' => $this->dateFrom, 'au' => $this->dateTo]);
+
+        $targetUrl = match (true) {
+            $selectedFilter === self::FILTER_ALL => route('back-office.expense-types.all-operations', $periodQuery),
+            ctype_digit($selectedFilter) && ExpenseType::whereKey($selectedFilter)->exists() => route('back-office.expense-types.operations', ['expenseType' => $selectedFilter] + $periodQuery),
+            default => route('back-office.expense-types.unclassified-operations', $periodQuery),
+        };
+
+        $this->redirect($targetUrl, navigate: true);
+    }
+
+    /**
+     * @return Collection<int, ExpenseType>
+     */
+    #[Computed]
+    public function selectableExpenseTypes(): Collection
+    {
+        return ExpenseType::query()->orderBy('name')->get(['id', 'name']);
     }
 
     public function expenseTypeName(): string
     {
+        if ($this->showsAllExpenseTypes) {
+            return 'Toutes les dépenses';
+        }
+
         return $this->expenseType?->name ?? 'Non classé';
     }
 
@@ -49,16 +93,17 @@ class ExpenseTypeOperations extends Component
      * Each operation with the caisse(s) the money left from. The caisse withdrawal of an operation is
      * found by its label and timestamp, as both ledgers are written together in one transaction.
      *
-     * @return array<int, array{id: int, date: string, countedForMonth: string|null, label: string, amount: int, accountName: string, caisseNames: string, userName: string}>
+     * @return array<int, array{id: int, date: string, countedForMonth: string|null, label: string, expenseTypeName: string, amount: int, accountName: string, caisseNames: string, userName: string}>
      */
     #[Computed]
     public function operationRows(): array
     {
-        $operations = app(ProfitService::class)->expenseOperationsOfType(
-            $this->expenseType?->id,
-            $this->dateFrom !== '' ? $this->dateFrom : null,
-            $this->dateTo !== '' ? $this->dateTo : null,
-        );
+        $dateFrom = $this->dateFrom !== '' ? $this->dateFrom : null;
+        $dateTo = $this->dateTo !== '' ? $this->dateTo : null;
+
+        $operations = $this->showsAllExpenseTypes
+            ? app(ProfitService::class)->allExpenseOperations($dateFrom, $dateTo)
+            : app(ProfitService::class)->expenseOperationsOfType($this->expenseType?->id, $dateFrom, $dateTo);
 
         $caisseNamesByLabelAndDate = CaisseTransaction::query()
             ->with('caisse')
@@ -75,6 +120,7 @@ class ExpenseTypeOperations extends Component
                 'date' => $operation->created_at->isoFormat('ddd D MMM YYYY, HH:mm'),
                 'countedForMonth' => $operation->otherAccountingMonthLabel(),
                 'label' => (string) $operation->label,
+                'expenseTypeName' => $operation->expenseType?->name ?? 'Non classé',
                 'amount' => $operation->amount,
                 'accountName' => $operation->account->name,
                 'caisseNames' => $caisseNamesByLabelAndDate[$operation->label.'|'.$operation->created_at] ?? '—',
