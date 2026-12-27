@@ -45,6 +45,14 @@ class Ticket extends Model
     }
 
     /**
+     * The booking this ticket was issued for, including one deleted afterwards (a refunded ticket keeps its history).
+     */
+    public function booking(): HasOne
+    {
+        return $this->hasOne(Booking::class)->withTrashed();
+    }
+
+    /**
      * Present when the ticket was sold below the standard price by a back office user.
      */
     public function discountRecord(): HasOne

@@ -65,6 +65,7 @@ use App\Livewire\BackOffice\ProfitReportPage;
 use App\Livewire\BackOffice\ReservesPage;
 use App\Livewire\BackOffice\ScreenshotBatchList;
 use App\Livewire\BackOffice\ScreenshotBatchShow;
+use App\Livewire\BackOffice\TicketList;
 use App\Livewire\BackOffice\TrajetList;
 use App\Livewire\BackOffice\UserAccessManagement;
 use App\Livewire\BackOffice\VehiculeList;
@@ -302,6 +303,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('comptes', AccountListPage::class)->name('comptes.index');
     Route::get('cost-reports', DepartCostReportList::class)->name('cost-reports.index');
     Route::get('revenus', ProfitReportPage::class)->name('revenus.index');
+    Route::get('tickets', TicketList::class)->name('tickets.index');
     Route::get('reserves', ReservesPage::class)->name('reserves.index');
     Route::get('depenses', ExpenseManagement::class)->name('depenses.index');
     Route::get('expense-types', ExpenseTypeList::class)->name('expense-types.index');
