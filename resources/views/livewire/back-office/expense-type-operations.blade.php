@@ -5,22 +5,24 @@
         : 'Toute la période';
 @endphp
 
-<div class="mx-auto w-full max-w-5xl">
+<div class="mx-auto w-full max-w-7xl">
     <flux:button :href="$this->backToReportUrl()" wire:navigate variant="ghost" icon="arrow-left" size="sm" class="-ms-2 mb-2">Retour au bilan</flux:button>
 
-    <div>
-        <flux:heading size="xl" level="1">{{ $this->expenseTypeName() }}</flux:heading>
-        <flux:text class="mt-1">Dépenses · {{ $periodLabel }}</flux:text>
-    </div>
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+            <flux:heading size="xl" level="1">{{ $this->expenseTypeName() }}</flux:heading>
+            <flux:text class="mt-1">Dépenses · {{ $periodLabel }}</flux:text>
+        </div>
 
-    <div class="mt-6 max-w-sm">
-        <flux:select wire:model.live="selectedExpenseTypeFilter" label="Type de dépense" data-test="expense-type-filter">
-            <flux:select.option value="all">Tous</flux:select.option>
-            @foreach ($this->selectableExpenseTypes as $selectableExpenseType)
-                <flux:select.option :value="(string) $selectableExpenseType->id" wire:key="expense-type-option-{{ $selectableExpenseType->id }}">{{ $selectableExpenseType->name }}</flux:select.option>
-            @endforeach
-            <flux:select.option value="unclassified">Non classé</flux:select.option>
-        </flux:select>
+        <div class="w-full sm:w-72">
+            <flux:select wire:model.live="selectedExpenseTypeFilter" label="Type de dépense" data-test="expense-type-filter">
+                <flux:select.option value="all">Tous</flux:select.option>
+                @foreach ($this->selectableExpenseTypes as $selectableExpenseType)
+                    <flux:select.option :value="(string) $selectableExpenseType->id" wire:key="expense-type-option-{{ $selectableExpenseType->id }}">{{ $selectableExpenseType->name }}</flux:select.option>
+                @endforeach
+                <flux:select.option value="unclassified">Non classé</flux:select.option>
+            </flux:select>
+        </div>
     </div>
 
     <flux:separator class="my-6" variant="subtle" />
