@@ -99,7 +99,7 @@ class AmicaleList extends Component
         return Amicale::query()
             ->with('trajets')
             ->withCount(['departs' => fn ($departs) => $departs->notPassed()])
-            ->withCount(['bookings as paid_bookings_count' => fn ($bookings) => $bookings->where('paye', true)])
+            ->withCount(['bookings as paid_bookings_count' => fn ($bookings) => $bookings->whereNotNull('ticket_id')])
             ->latest()
             ->get();
     }

@@ -19,7 +19,8 @@ class AmicalePerformanceService
     /**
      * What the amicale has earned so far, according to its partnership type: with a commission, its commission per
      * ticket times the paid tickets booked on its site (a booking is one ticket; cancelled bookings are soft-deleted
-     * and so never counted, and a booking only counts once paid); with a bonus, the fixed bonus amount; with better
+     * and so never counted, and a booking only counts once paid, i.e. once it has its ticket: that is what
+     * Booking::isPaid() means, since the `paye` flag is not set by every payment flow, notably Wave payments from the mobile app); with a bonus, the fixed bonus amount; with better
      * travel conditions only, nothing.
      */
     public function getBalance(Amicale $amicale): int
@@ -33,7 +34,7 @@ class AmicalePerformanceService
 
     public function countPaidBookings(Amicale $amicale): int
     {
-        return $this->bookingsOf($amicale)->where('paye', true)->count();
+        return $this->paidBookingsOf($amicale)->count();
     }
 
     /**
@@ -45,6 +46,16 @@ class AmicalePerformanceService
             ->with(['customer', 'depart'])
             ->latest('id')
             ->paginate($perPage);
+    }
+
+    /**
+     * The bookings made on the amicale's website that are paid, meaning they have their ticket (see Booking::isPaid()).
+     *
+     * @return Builder<Booking>
+     */
+    private function paidBookingsOf(Amicale $amicale): Builder
+    {
+        return $this->bookingsOf($amicale)->whereNotNull('ticket_id');
     }
 
     /**
@@ -66,7 +77,7 @@ class AmicalePerformanceService
         $servedTrajets = $amicale->limitToServedTrajets(Trajet::query()->publiclyVisible())->get();
         $chosenDeparts = $amicale->departs()->get()->keyBy('id');
 
-        $paidTicketsCountByDepartId = $this->bookingsOf($amicale)->where('paye', true)->selectRaw('depart_id, count(*) as paid_tickets_count')->groupBy('depart_id')->pluck('paid_tickets_count', 'depart_id');
+        $paidTicketsCountByDepartId = $this->paidBookingsOf($amicale)->selectRaw('depart_id, count(*) as paid_tickets_count')->groupBy('depart_id')->pluck('paid_tickets_count', 'depart_id');
 
         return Depart::query()
             ->whereIn('trajet_id', $servedTrajets->modelKeys())

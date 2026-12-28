@@ -117,7 +117,7 @@
             <div wire:key="amicale-booking-{{ $booking->id }}" class="rounded-xl border border-brand-sky/30 p-4">
                 <div class="flex items-start justify-between gap-3">
                     <div class="font-semibold">{{ $booking->customer->full_name }}</div>
-                    @if ($booking->paye)
+                    @if ($booking->isPaid())
                         <flux:badge color="green">
                             @if ($partnershipType === \App\Enums\AmicalePartnershipType::Commission)
                                 Commission {{ number_format($this->amicale->commission_per_ticket, 0, ',', ' ') }} FCFA
