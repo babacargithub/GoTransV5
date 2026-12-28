@@ -11,6 +11,7 @@ use App\Models\Ambassador;
 use App\Models\Amicale;
 use App\Models\Booking;
 use App\Models\Depart;
+use App\Models\Ticket;
 use App\Models\Trajet;
 use App\Models\User;
 use App\Services\AmicaleService;
@@ -48,9 +49,32 @@ class AmicaleSpaceTest extends TestCase
     private function createBookingOfAmicale(Amicale $amicale, bool $isPaid = true, bool $isCancelled = false): Booking
     {
         $booking = $this->createBookingOfCustomer($this->createCustomerBroughtBy(null), $isCancelled);
-        $booking->forceFill(['amicale_id' => $amicale->id, 'paye' => $isPaid])->save();
+        $booking->forceFill(['amicale_id' => $amicale->id])->save();
+
+        if ($isPaid) {
+            $this->markBookingPaidLikeAWavePaymentFromTheMobileApp($booking);
+        }
 
         return $booking;
+    }
+
+    /**
+     * Wave payments from the mobile app give the booking its ticket but leave the `paye` flag false.
+     */
+    private function markBookingPaidLikeAWavePaymentFromTheMobileApp(Booking $booking): void
+    {
+        $ticket = new Ticket;
+        $ticket->forceFill([
+            'number' => random_int(1_000_000, 9_999_999_999),
+            'price' => 3989,
+            'payment_method' => 'wave',
+            'used' => false,
+            'soldBy' => 'appli_mobile',
+            'soldAt' => now(),
+            'expiryDate' => now()->addDays(30),
+        ])->save();
+
+        $booking->forceFill(['paye' => false])->ticket()->associate($ticket)->save();
     }
 
     // ---------------------------------------------------------------- access
