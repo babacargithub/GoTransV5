@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\AmbassadorPayoutStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorPayout;
+use App\Models\Amicale;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -25,6 +26,15 @@ class AmbassadorPayoutFactory extends Factory
             'status' => AmbassadorPayoutStatus::Pending,
             'idempotency_key' => (string) Str::uuid(),
         ];
+    }
+
+    public function forAmicale(?Amicale $amicale = null): static
+    {
+        return $this->state(fn (): array => [
+            'ambassador_id' => null,
+            'amicale_id' => $amicale?->id ?? Amicale::factory(),
+            'wave_phone_number' => null,
+        ]);
     }
 
     public function succeeded(): static

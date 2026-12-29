@@ -6,6 +6,7 @@ use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorEarningType;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
+use App\Models\Amicale;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -26,6 +27,15 @@ class AmbassadorEarningFactory extends Factory
             'status' => AmbassadorEarningStatus::Pending,
             'idempotency_key' => 'test:'.Str::uuid(),
         ];
+    }
+
+    public function forAmicale(?Amicale $amicale = null): static
+    {
+        return $this->state(fn (): array => [
+            'ambassador_id' => null,
+            'amicale_id' => $amicale?->id ?? Amicale::factory(),
+            'type' => AmbassadorEarningType::AmicaleCommission,
+        ]);
     }
 
     public function approved(): static

@@ -28,6 +28,15 @@ class Home extends Component
         return app(AmicalePerformanceService::class)->getBalance($this->amicale);
     }
 
+    /**
+     * What the company already paid the amicale out of its commissions.
+     */
+    #[Computed]
+    public function totalPaid(): int
+    {
+        return app(AmicalePerformanceService::class)->getTotalPaid($this->amicale);
+    }
+
     #[Computed]
     public function paidBookingsCount(): int
     {

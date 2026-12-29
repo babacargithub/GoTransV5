@@ -345,7 +345,7 @@ class BookingManager
     }
 
     /**
-     * Ambassador earnings must never fail or delay a ticket sale, a cancellation or a transfer: a problem
+     * Ambassador and amicale earnings must never fail or delay a ticket sale, a cancellation or a transfer: a problem
      * here is reported for manual follow-up and the customer-facing operation carries on.
      */
     public function recordAmbassadorAcquisitionEarning(Booking $paidBooking): void
@@ -353,6 +353,12 @@ class BookingManager
         try {
             app(AmbassadorEarningService::class)->recordAcquisitionEarning($paidBooking);
             app(AmbassadorEarningService::class)->recordExistingCustomerBookingEarning($paidBooking);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        try {
+            app(AmbassadorEarningService::class)->recordAmicaleCommissionEarning($paidBooking);
         } catch (\Throwable $exception) {
             report($exception);
         }

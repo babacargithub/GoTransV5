@@ -1,19 +1,51 @@
 <div class="space-y-4">
     <div>
-        <flux:heading size="lg" level="2">Gains de {{ $this->ambassador->full_name }}</flux:heading>
-        <flux:text class="mt-1">Approuver un gain en attente le rend payable sans attendre la fin de son délai.</flux:text>
+        <flux:heading size="lg" level="2">Gains de {{ $this->beneficiaryName }}</flux:heading>
+        <flux:text class="mt-1">
+            @if ($validationMode)
+                Toutes les commissions en attente sont cochées : décochez celles à ne pas valider. Valider une commission la rend payable sans attendre la fin de son délai.
+            @else
+                Approuver un gain en attente le rend payable sans attendre la fin de son délai.
+            @endif
+        </flux:text>
     </div>
 
     <x-flash-toasts />
 
-    <flux:select wire:model.live="statusFilter" aria-label="Filtrer les gains">
-        <flux:select.option value="">Tous les gains</flux:select.option>
-        @foreach (\App\Enums\AmbassadorEarningStatus::cases() as $earningStatus)
-            <flux:select.option value="{{ $earningStatus->value }}">{{ $earningStatus->label() }}</flux:select.option>
-        @endforeach
-    </flux:select>
+    @if ($validationMode)
+        @if ($this->canApproveEarnings() && $this->pendingEarnings->isNotEmpty())
+            <div class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                <flux:field>
+                    <flux:label>Motif de la validation</flux:label>
+                    <flux:input wire:model="approvalReason" />
+                    <flux:error name="approvalReason" />
+                    <flux:error name="selectedEarningIds" />
+                </flux:field>
 
-    @if ($this->earnings->isEmpty())
+                <div class="flex justify-end">
+                    <flux:button
+                        variant="primary"
+                        icon="check"
+                        wire:click="approveSelectedEarnings"
+                        wire:confirm="Valider {{ count($selectedEarningIds) }} commission(s) ? Elles deviendront payables."
+                        wire:loading.attr="disabled"
+                        wire:target="approveSelectedEarnings"
+                    >Tout valider ({{ count($selectedEarningIds) }})</flux:button>
+                </div>
+            </div>
+        @endif
+    @else
+        <flux:select wire:model.live="statusFilter" aria-label="Filtrer les gains">
+            <flux:select.option value="">Tous les gains</flux:select.option>
+            @foreach (\App\Enums\AmbassadorEarningStatus::cases() as $earningStatus)
+                <flux:select.option value="{{ $earningStatus->value }}">{{ $earningStatus->label() }}</flux:select.option>
+            @endforeach
+        </flux:select>
+    @endif
+
+    @php($earningsToDisplay = $validationMode ? $this->pendingEarnings : $this->earnings)
+
+    @if ($earningsToDisplay->isEmpty())
         <flux:callout icon="information-circle">
             <flux:callout.text>Aucun gain pour ce filtre.</flux:callout.text>
         </flux:callout>
@@ -33,7 +65,7 @@
                 </flux:table.columns>
 
                 <flux:table.rows>
-                    @foreach ($this->earnings as $earning)
+                    @foreach ($earningsToDisplay as $earning)
                         <flux:table.row wire:key="dialog-earning-{{ $earning->id }}">
                             @if ($this->canApproveEarnings())
                                 <flux:table.cell>
@@ -62,10 +94,12 @@
             </flux:table>
         </div>
 
-        <div>{{ $this->earnings->links() }}</div>
+        @unless ($validationMode)
+            <div>{{ $this->earnings->links() }}</div>
+        @endunless
     @endif
 
-    @if ($this->canApproveEarnings() && count($selectedEarningIds) > 0)
+    @if (! $validationMode && $this->canApproveEarnings() && count($selectedEarningIds) > 0)
         <div class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
             <flux:field>
                 <flux:label>Motif de l'approbation ({{ count($selectedEarningIds) }} gain(s) sélectionné(s))</flux:label>

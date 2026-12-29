@@ -10,6 +10,7 @@ use App\Enums\AmbassadorStatus;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
 use App\Models\AmbassadorPayout;
+use App\Models\Amicale;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Trajet;
@@ -28,9 +29,11 @@ class AmbassadorPerformanceService
      * available = approved earnings, pending = earnings still in their waiting period,
      * total = both together, paid = already received. Cancelled earnings are excluded.
      */
-    public function getAccountBalance(Ambassador $ambassador): AmbassadorBalanceDTO
+    public function getAccountBalance(Ambassador|Amicale $beneficiary): AmbassadorBalanceDTO
     {
-        return $this->balanceOfEarnings(AmbassadorEarning::query()->where('ambassador_id', $ambassador->id));
+        $beneficiaryColumn = $beneficiary instanceof Amicale ? 'amicale_id' : 'ambassador_id';
+
+        return $this->balanceOfEarnings(AmbassadorEarning::query()->where($beneficiaryColumn, $beneficiary->id));
     }
 
     /**
@@ -42,6 +45,7 @@ class AmbassadorPerformanceService
     {
         return $this->balanceOfEarnings(
             AmbassadorEarning::query()
+                ->ofAmbassadors()
                 ->whereBetween('created_at', [$periodStart, $periodEnd])
                 ->when($trajet, fn (Builder $earnings) => $earnings->whereHas(
                     'booking.depart',
@@ -188,12 +192,12 @@ class AmbassadorPerformanceService
     }
 
     /**
-     * The ambassador's earnings ledger, newest first, optionally narrowed to one status.
+     * The earnings ledger of an ambassador or an amicale, newest first, optionally narrowed to one status.
      */
-    public function paginateEarnings(Ambassador $ambassador, ?AmbassadorEarningStatus $status = null, int $perPage = 15): LengthAwarePaginator
+    public function paginateEarnings(Ambassador|Amicale $beneficiary, ?AmbassadorEarningStatus $status = null, int $perPage = 15): LengthAwarePaginator
     {
         return AmbassadorEarning::query()
-            ->where('ambassador_id', $ambassador->id)
+            ->where($beneficiary instanceof Amicale ? 'amicale_id' : 'ambassador_id', $beneficiary->id)
             ->when($status !== null, fn ($earningsQuery) => $earningsQuery->where('status', $status))
             ->latest('id')
             ->paginate($perPage);
@@ -235,7 +239,7 @@ class AmbassadorPerformanceService
     public function paginatePayoutsForBackOffice(?AmbassadorPayoutStatus $status = null, int $perPage = 15): LengthAwarePaginator
     {
         return AmbassadorPayout::query()
-            ->with('ambassador')
+            ->with(['ambassador', 'amicale', 'caisse', 'debitedAccount'])
             ->when($status !== null, fn ($payoutsQuery) => $payoutsQuery->where('status', $status))
             ->latest('id')
             ->paginate($perPage);

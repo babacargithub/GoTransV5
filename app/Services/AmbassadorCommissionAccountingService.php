@@ -97,14 +97,14 @@ class AmbassadorCommissionAccountingService
     }
 
     /**
-     * Records the cash-out of a settled payout: Wave caisse withdrawal and commissions account debit, as an
+     * Records the cash-out of a settled payout: withdrawal from its caisse (the one chosen for a manual payout, else Wave) and debit of its account (the one chosen, else commissions) and commissions account debit, as an
      * expense. The commissions it pays must already be reserved: nothing else is touched here, so a missing
      * reserve fails the whole recording (to be retried) instead of leaving it half done. Does nothing for an
      * unsettled payout or one already recorded.
      *
      * @return bool whether the cash-out was recorded now
      *
-     * @throws RuntimeException when the Wave caisse is not configured or the payout amount differs from its earnings
+     * @throws RuntimeException when the payout's caisse is not configured or the payout amount differs from its earnings
      * @throws InsufficientAccountBalanceException when the commissions are not all reserved yet
      */
     public function recordPayout(AmbassadorPayout $payout): bool
@@ -117,20 +117,25 @@ class AmbassadorCommissionAccountingService
                 return false;
             }
 
-            $waveCaisse = Caisse::findByCode(CaisseCode::Wave)
-                ?? throw new RuntimeException('The Wave caisse is not configured: ambassador payout '.$lockedPayout->id.' was not recorded.');
+            // A manual payout names the caisse and the account the person recording it chose; a payout sent through the
+            // Wave API always leaves the Wave caisse and debits the commissions account.
+            $payingCaisse = $lockedPayout->caisse
+                ?? Caisse::findByCode(CaisseCode::Wave)
+                ?? throw new RuntimeException('The Wave caisse is not configured: payout '.$lockedPayout->id.' was not recorded.');
+            $debitedAccount = $lockedPayout->debitedAccount ?? $this->accountService->getOrCreateAmbassadorCommissionsAccount();
 
             $paidEarningsTotal = (int) $lockedPayout->earnings->sum('amount');
 
             if ($paidEarningsTotal !== $lockedPayout->amount) {
-                throw new RuntimeException("Ambassador payout {$lockedPayout->id} amount ({$lockedPayout->amount}) differs from the total of its earnings ({$paidEarningsTotal}): it was not recorded.");
+                throw new RuntimeException("Payout {$lockedPayout->id} amount ({$lockedPayout->amount}) differs from the total of its earnings ({$paidEarningsTotal}): it was not recorded.");
             }
 
-            $label = "Paiement ambassadeur {$lockedPayout->ambassador->full_name} (Wave)";
+            $beneficiaryKind = $lockedPayout->amicale_id !== null ? 'amicale' : 'ambassadeur';
+            $label = "Paiement {$beneficiaryKind} {$lockedPayout->beneficiaryName()} ({$payingCaisse->name})";
 
             $this->accountService->withdrawFromCaisseAndDebitAccount(
-                caisse: $waveCaisse,
-                account: $this->accountService->getOrCreateAmbassadorCommissionsAccount(),
+                caisse: $payingCaisse,
+                account: $debitedAccount,
                 amount: $lockedPayout->amount,
                 caisseLabel: $label,
                 accountLabel: $label,
@@ -194,12 +199,14 @@ class AmbassadorCommissionAccountingService
 
     /**
      * Scoped to the commissions account, so a transaction of another module that happens to share a reference
-     * type and id never counts as ours.
+     * type and id never counts as ours. Payouts are the exception: a manual payout debits the account its recorder
+     * chose, so any transaction of the (exclusive) payout reference type counts.
      */
     private function hasTransaction(string $referenceType, int $referenceId): bool
     {
         return AccountTransaction::query()
-            ->where('account_id', $this->accountService->getOrCreateAmbassadorCommissionsAccount()->id)
+            ->when($referenceType !== self::PAYOUT_REFERENCE_TYPE, fn ($transactions) => $transactions
+                ->where('account_id', $this->accountService->getOrCreateAmbassadorCommissionsAccount()->id))
             ->where('reference_type', $referenceType)
             ->where('reference_id', $referenceId)
             ->exists();
@@ -219,7 +226,8 @@ class AmbassadorCommissionAccountingService
         $existingTransactionQuery = fn ($transactionQuery) => $transactionQuery
             ->select(DB::raw(1))
             ->from('account_transactions')
-            ->where('account_transactions.account_id', $commissionsAccountId)
+            ->when($referenceType !== self::PAYOUT_REFERENCE_TYPE, fn ($transactions) => $transactions
+                ->where('account_transactions.account_id', $commissionsAccountId))
             ->where('account_transactions.reference_type', $referenceType)
             ->whereColumn('account_transactions.reference_id', $query->getModel()->getQualifiedKeyName());
 

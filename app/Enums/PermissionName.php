@@ -56,6 +56,7 @@ enum PermissionName: string
     case ApproveAmbassadorEarnings = 'approve-ambassador-earnings';
     case MarkAmbassadorContractSigned = 'mark-ambassador-contract-signed';
     case ManageAmicales = 'manage-amicales';
+    case ManageAmicalePayments = 'manage-amicale-payments';
     case ManageDepartCostReport = 'manage-depart-cost-report';
     case MarkDepartArrived = 'mark-depart-arrived';
     case ConductDepartFeedbackCalls = 'conduct-depart-feedback-calls';
@@ -113,6 +114,7 @@ enum PermissionName: string
             self::ApproveAmbassadorEarnings => 'Approuver les gains des ambassadeurs avant leur échéance',
             self::MarkAmbassadorContractSigned => 'Marquer le contrat d\'un ambassadeur comme signé',
             self::ManageAmicales => 'Gérer les amicales partenaires et leurs comptes',
+            self::ManageAmicalePayments => 'Consulter les gains des amicales et enregistrer les paiements qui leur sont faits',
             self::ManageDepartCostReport => 'Enregistrer et modifier le bilan d\'un départ',
             self::MarkDepartArrived => 'Marquer un départ comme arrivé',
             self::ConductDepartFeedbackCalls => 'Passer les appels d\'avis clients',

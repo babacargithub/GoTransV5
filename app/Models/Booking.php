@@ -93,6 +93,14 @@ class Booking extends Model
         ]);
     }
 
+    /**
+     * The commission the booking's amicale earned from it, if any (see AmbassadorEarningService).
+     */
+    public function amicaleEarning(): HasOne
+    {
+        return $this->hasOne(AmbassadorEarning::class)->where('type', AmbassadorEarningType::AmicaleCommission);
+    }
+
     public function bus(): BelongsTo
     {
         return $this->belongsTo(Bus::class);

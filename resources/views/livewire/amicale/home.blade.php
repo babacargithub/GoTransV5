@@ -10,6 +10,9 @@
         <div class="rounded-xl bg-brand-navy p-5 text-center text-white sm:p-6">
             <div class="text-sm text-white/80">Solde de votre amicale</div>
             <div class="mt-2 text-4xl font-bold sm:text-5xl">{{ number_format($this->balance, 0, ',', ' ') }} <span class="text-2xl font-medium">FCFA</span></div>
+            @if ($this->totalPaid > 0)
+                <div class="mt-2 text-xs text-white/70 sm:text-sm">Déjà versé : {{ number_format($this->totalPaid, 0, ',', ' ') }} FCFA</div>
+            @endif
             <div class="mt-5 grid grid-cols-2 divide-x divide-white/20 border-t border-white/20 pt-4 text-sm">
                 <div class="px-1">
                     <div class="text-xs text-white/70 sm:text-sm">Billets payés</div>

@@ -5,10 +5,14 @@ namespace App\Livewire\BackOffice;
 use App\Enums\AmbassadorEarningStatus;
 use App\Enums\PermissionName;
 use App\Models\Ambassador;
+use App\Models\AmbassadorEarning;
+use App\Models\Amicale;
 use App\Services\AmbassadorEarningService;
 use App\Services\AmbassadorPerformanceService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -18,6 +22,9 @@ use Livewire\WithPagination;
  * The earnings ledger of one ambassador, shown in a dialog of the ambassador list, with the manual approval
  * of pending lines before their waiting period is over (one, or several selected at once). The rules
  * live in {@see AmbassadorEarningService}; this component checks the permission and surfaces the outcome.
+ *
+ * In validation mode (opened from the "Commissions ambassadeurs" page) it lists every pending line without
+ * pagination, all ticked: the manager unticks the ones not to approve and validates the rest in one go.
  */
 class AmbassadorEarningsDialog extends Component
 {
@@ -26,7 +33,13 @@ class AmbassadorEarningsDialog extends Component
     private const MAX_EARNINGS_APPROVED_AT_ONCE = 100;
 
     #[Locked]
-    public int $ambassadorId;
+    public ?int $ambassadorId = null;
+
+    #[Locked]
+    public ?int $amicaleId = null;
+
+    #[Locked]
+    public bool $validationMode = false;
 
     public string $statusFilter = 'pending';
 
@@ -35,9 +48,20 @@ class AmbassadorEarningsDialog extends Component
 
     public string $approvalReason = '';
 
-    public function mount(int $ambassadorId): void
+    public function mount(?int $ambassadorId = null, bool $validationMode = false, ?int $amicaleId = null): void
     {
-        $this->ambassadorId = Ambassador::findOrFail($ambassadorId)->id;
+        if (($ambassadorId === null) === ($amicaleId === null)) {
+            throw new InvalidArgumentException('The earnings dialog needs exactly one of an ambassador or an amicale.');
+        }
+
+        $this->ambassadorId = $ambassadorId === null ? null : Ambassador::findOrFail($ambassadorId)->id;
+        $this->amicaleId = $amicaleId === null ? null : Amicale::findOrFail($amicaleId)->id;
+        $this->validationMode = $validationMode;
+
+        if ($validationMode) {
+            $this->selectedEarningIds = $this->pendingEarnings->pluck('id')->all();
+            $this->approvalReason = 'Validation depuis la page des commissions';
+        }
     }
 
     public function updatedStatusFilter(): void
@@ -46,20 +70,44 @@ class AmbassadorEarningsDialog extends Component
         $this->selectedEarningIds = [];
     }
 
+    /**
+     * Whose earnings the dialog shows: an ambassador, or an amicale (they share the earnings ledger).
+     */
     #[Computed]
-    public function ambassador(): Ambassador
+    public function beneficiary(): Ambassador|Amicale
     {
-        return Ambassador::findOrFail($this->ambassadorId);
+        return $this->amicaleId !== null ? Amicale::findOrFail($this->amicaleId) : Ambassador::findOrFail($this->ambassadorId);
+    }
+
+    #[Computed]
+    public function beneficiaryName(): string
+    {
+        return $this->beneficiary instanceof Amicale ? $this->beneficiary->name : $this->beneficiary->full_name;
     }
 
     #[Computed]
     public function earnings(): LengthAwarePaginator
     {
         return app(AmbassadorPerformanceService::class)->paginateEarnings(
-            $this->ambassador,
+            $this->beneficiary,
             AmbassadorEarningStatus::tryFrom($this->statusFilter),
             perPage: 10,
         );
+    }
+
+    /**
+     * Every pending line of the ambassador, soonest due first (validation mode, no pagination).
+     *
+     * @return Collection<int, AmbassadorEarning>
+     */
+    #[Computed]
+    public function pendingEarnings(): Collection
+    {
+        return $this->beneficiary->earnings()
+            ->where('status', AmbassadorEarningStatus::Pending)
+            ->orderBy('approvable_at')
+            ->orderBy('id')
+            ->get();
     }
 
     public function canApproveEarnings(): bool
@@ -72,7 +120,9 @@ class AmbassadorEarningsDialog extends Component
      */
     public function toggleAllPendingOfPage(): void
     {
-        $pendingIdsOfPage = $this->earnings->getCollection()
+        $earningsOfPage = $this->validationMode ? $this->pendingEarnings : $this->earnings->getCollection();
+
+        $pendingIdsOfPage = $earningsOfPage
             ->filter(fn ($earning): bool => $earning->status === AmbassadorEarningStatus::Pending)
             ->pluck('id')
             ->all();
@@ -90,8 +140,10 @@ class AmbassadorEarningsDialog extends Component
             return;
         }
 
+        $maxSelection = $this->validationMode ? 'max:'.PHP_INT_MAX : 'max:'.self::MAX_EARNINGS_APPROVED_AT_ONCE;
+
         $validated = $this->validate([
-            'selectedEarningIds' => ['required', 'array', 'min:1', 'max:'.self::MAX_EARNINGS_APPROVED_AT_ONCE],
+            'selectedEarningIds' => ['required', 'array', 'min:1', $maxSelection],
             'selectedEarningIds.*' => ['integer'],
             'approvalReason' => ['required', 'string', 'min:5', 'max:255'],
         ], attributes: [
@@ -99,15 +151,20 @@ class AmbassadorEarningsDialog extends Component
             'approvalReason' => "motif de l'approbation",
         ]);
 
-        $approvedEarningsCount = $earningService->approveEarningsEarly(
-            $this->ambassador,
-            array_map('intval', $validated['selectedEarningIds']),
-            auth()->user(),
-            $validated['approvalReason'],
-        );
+        $approvedEarningsCount = 0;
+
+        foreach (array_chunk(array_map('intval', $validated['selectedEarningIds']), self::MAX_EARNINGS_APPROVED_AT_ONCE) as $earningIdsChunk) {
+            $approvedEarningsCount += $earningService->approveEarningsEarly(
+                $this->beneficiary,
+                $earningIdsChunk,
+                auth()->user(),
+                $validated['approvalReason'],
+            );
+        }
 
         $this->reset(['selectedEarningIds', 'approvalReason']);
-        unset($this->earnings);
+        unset($this->earnings, $this->pendingEarnings);
+        $this->dispatch('ambassador-earnings-approved', ambassadorId: $this->ambassadorId, amicaleId: $this->amicaleId);
 
         session()->flash('status', $approvedEarningsCount === 0
             ? 'Aucun gain en attente à approuver dans la sélection.'

@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Kind of line in an ambassador's earnings ledger.
+ * Kind of line in the earnings ledger of an ambassador or, for an amicale commission, of an amicale.
  */
 enum AmbassadorEarningType: string
 {
@@ -12,6 +12,7 @@ enum AmbassadorEarningType: string
     case ExistingCustomerBooking = 'existing_customer_booking';
     case AdvertisementShare = 'advertisement_share';
     case VideoContent = 'video_content';
+    case AmicaleCommission = 'amicale_commission';
 
     public function label(): string
     {
@@ -21,6 +22,7 @@ enum AmbassadorEarningType: string
             self::ExistingCustomerBooking => 'Réservation d\'un client existant',
             self::AdvertisementShare => 'Partage de publicité',
             self::VideoContent => 'Vidéo de promotion',
+            self::AmicaleCommission => 'Commission d\'amicale',
         };
     }
 
