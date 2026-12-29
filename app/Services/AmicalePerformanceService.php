@@ -13,23 +13,33 @@ use Illuminate\Support\Collection;
 
 /**
  * Read-only figures about what an amicale earns from the bookings made on its website. It never writes anything.
+ * The commissions themselves live in the earnings ledger shared with the ambassadors (see AmbassadorEarningService).
  */
 class AmicalePerformanceService
 {
+    public function __construct(private readonly AmbassadorPerformanceService $ambassadorPerformanceService) {}
+
     /**
-     * What the amicale has earned so far, according to its partnership type: with a commission, its commission per
-     * ticket times the paid tickets booked on its site (a booking is one ticket; cancelled bookings are soft-deleted
-     * and so never counted, and a booking only counts once paid, i.e. once it has its ticket: that is what
-     * Booking::isPaid() means, since the `paye` flag is not set by every payment flow, notably Wave payments from the mobile app); with a bonus, the fixed bonus amount; with better
-     * travel conditions only, nothing.
+     * What the company still owes the amicale, according to its partnership type: with a commission, the commissions
+     * of its ledger not yet paid out (pending ones, waiting for the departure to be over, included; cancelled ones
+     * never); with a bonus, the fixed bonus amount, which is not part of the ledger; with better travel conditions
+     * only, nothing.
      */
     public function getBalance(Amicale $amicale): int
     {
         return match ($amicale->partnership_type) {
-            AmicalePartnershipType::Commission => $this->countPaidBookings($amicale) * $amicale->commission_per_ticket,
+            AmicalePartnershipType::Commission => $this->ambassadorPerformanceService->getAccountBalance($amicale)->totalBalance,
             AmicalePartnershipType::Bonus => $amicale->bonus_amount,
             AmicalePartnershipType::BetterConditions => 0,
         };
+    }
+
+    /**
+     * What the company already paid the amicale out of its commissions.
+     */
+    public function getTotalPaid(Amicale $amicale): int
+    {
+        return $this->ambassadorPerformanceService->getAccountBalance($amicale)->paidBalance;
     }
 
     public function countPaidBookings(Amicale $amicale): int

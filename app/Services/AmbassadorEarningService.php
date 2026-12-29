@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorEarningType;
 use App\Enums\AmbassadorStatus;
+use App\Enums\AmicalePartnershipType;
 use App\Jobs\RecordAmbassadorCommissionReserveJob;
 use App\Jobs\ReleaseAmbassadorCommissionReserveJob;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
 use App\Models\AmbassadorRewardRule;
+use App\Models\Amicale;
 use App\Models\AppParams;
 use App\Models\Booking;
 use App\Models\Customer;
@@ -130,6 +132,45 @@ class AmbassadorEarningService
     }
 
     /**
+     * Records the commission an amicale earns on a paid booking made on its website: one pending line per booking
+     * (so a replayed call creates it only once), at the amicale's commission per ticket as it is right now, and
+     * released like an ambassador's lines once the departure is over. Returns null when nothing is due: the booking
+     * was not made on an amicale's site, is not paid yet, has no departure, or the amicale does not work on a commission.
+     */
+    public function recordAmicaleCommissionEarning(Booking $paidBooking): ?AmbassadorEarning
+    {
+        $amicale = $paidBooking->amicale;
+        $depart = $paidBooking->depart;
+
+        if ($amicale === null || $depart === null || ! $paidBooking->isPaid()) {
+            return null;
+        }
+
+        if ($amicale->partnership_type !== AmicalePartnershipType::Commission || $amicale->commission_per_ticket <= 0) {
+            return null;
+        }
+
+        $amicaleEarning = AmbassadorEarning::query()->firstOrCreate(
+            ['idempotency_key' => "amicale_booking:{$paidBooking->id}"],
+            [
+                'amicale_id' => $amicale->id,
+                'type' => AmbassadorEarningType::AmicaleCommission,
+                'amount' => $amicale->commission_per_ticket,
+                'status' => AmbassadorEarningStatus::Pending,
+                'booking_id' => $paidBooking->id,
+                'label' => "Billet amicale {$amicale->name} pour depart : {$depart->identifier(with_trajet_prefix: true)}",
+                'approvable_at' => $depart->date->copy()->addDay(),
+            ],
+        );
+
+        if ($amicaleEarning->wasRecentlyCreated) {
+            $this->dispatchAccountingOf(new RecordAmbassadorCommissionReserveJob($amicaleEarning->id), $amicaleEarning->id);
+        }
+
+        return $amicaleEarning;
+    }
+
+    /**
      * Rewards the sponsor, once, when the sponsored ambassador has acquired enough customers (cancelled
      * acquisitions do not count) and a sponsorship reward rule applies to the sponsor. The bonus is due
      * immediately, so the next approval run releases it.
@@ -241,7 +282,7 @@ class AmbassadorEarningService
     }
 
     /**
-     * Approves by hand, before their waiting period is over, some pending lines of one ambassador, and keeps
+     * Approves by hand, before their waiting period is over, some pending lines of one ambassador or amicale, and keeps
      * who did it and why. Only pending lines of that ambassador are touched: lines that are cancelled, already
      * approved or paid, or that belong to someone else, are skipped. The status is checked in the update itself,
      * so a replayed or concurrent call approves each line once.
@@ -249,14 +290,14 @@ class AmbassadorEarningService
      * @param  array<int, int>  $earningIds
      * @return int number of lines approved
      */
-    public function approveEarningsEarly(Ambassador $ambassador, array $earningIds, User $approvedBy, string $reason): int
+    public function approveEarningsEarly(Ambassador|Amicale $beneficiary, array $earningIds, User $approvedBy, string $reason): int
     {
         if ($earningIds === []) {
             return 0;
         }
 
         return AmbassadorEarning::query()
-            ->where('ambassador_id', $ambassador->id)
+            ->where($beneficiary instanceof Amicale ? 'amicale_id' : 'ambassador_id', $beneficiary->id)
             ->where('status', AmbassadorEarningStatus::Pending)
             ->whereIn('id', $earningIds)
             ->update([
@@ -296,14 +337,14 @@ class AmbassadorEarningService
     }
 
     /**
-     * What the ambassador commissions cost one départ: the acquisition and existing-customer commissions of its bookings, counted as
+     * What the commissions cost one départ: the ambassadors' acquisition and existing-customer commissions and the amicales' commissions on its bookings, counted as
      * soon as they are earned (pending included) and left out once cancelled. Computed live, never stored, like
      * the départ's ticket sales. Sponsorship bonuses belong to no départ and are not included.
      */
     public function totalCommissionsOfDepart(Depart $depart): int
     {
         return (int) AmbassadorEarning::query()
-            ->whereIn('type', [AmbassadorEarningType::Acquisition, AmbassadorEarningType::ExistingCustomerBooking])
+            ->whereIn('type', [AmbassadorEarningType::Acquisition, AmbassadorEarningType::ExistingCustomerBooking, AmbassadorEarningType::AmicaleCommission])
             ->notCancelled()
             ->whereHas('booking', fn ($bookingQuery) => $bookingQuery->where('depart_id', $depart->id))
             ->sum('amount');

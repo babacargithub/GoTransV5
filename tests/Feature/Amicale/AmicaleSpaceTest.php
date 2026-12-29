@@ -14,6 +14,7 @@ use App\Models\Depart;
 use App\Models\Ticket;
 use App\Models\Trajet;
 use App\Models\User;
+use App\Services\AmbassadorEarningService;
 use App\Services\AmicaleService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -53,6 +54,10 @@ class AmicaleSpaceTest extends TestCase
 
         if ($isPaid) {
             $this->markBookingPaidLikeAWavePaymentFromTheMobileApp($booking);
+
+            if (! $isCancelled) {
+                app(AmbassadorEarningService::class)->recordAmicaleCommissionEarning($booking->refresh());
+            }
         }
 
         return $booking;

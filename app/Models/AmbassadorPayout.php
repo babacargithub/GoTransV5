@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 /**
  * The reference that groups the approved earnings paid together in one Wave transfer. Earnings are attached
@@ -23,10 +24,16 @@ class AmbassadorPayout extends Model
 
     protected $fillable = [
         'ambassador_id',
+        'amicale_id',
         'amount',
         'wave_phone_number',
         'payment_reason',
         'status',
+        'is_manual',
+        'caisse_id',
+        'debited_account_id',
+        'payment_reference',
+        'payment_note',
         'idempotency_key',
         'provider_payout_id',
         'failure_reason',
@@ -44,15 +51,57 @@ class AmbassadorPayout extends Model
         return [
             'status' => AmbassadorPayoutStatus::class,
             'amount' => 'integer',
+            'is_manual' => 'boolean',
             'attempts_count' => 'integer',
             'last_attempted_at' => 'datetime',
             'paid_at' => 'datetime',
         ];
     }
 
+    /**
+     * A payout belongs either to an ambassador or to an amicale, never both and never neither (see AmbassadorEarning).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (AmbassadorPayout $payout): void {
+            if (($payout->ambassador_id === null) === ($payout->amicale_id === null)) {
+                throw new LogicException('A payout belongs to exactly one of an ambassador or an amicale.');
+            }
+        });
+    }
+
     public function ambassador(): BelongsTo
     {
         return $this->belongsTo(Ambassador::class);
+    }
+
+    public function amicale(): BelongsTo
+    {
+        return $this->belongsTo(Amicale::class);
+    }
+
+    /**
+     * For a manual payout: the caisse the money left from.
+     */
+    public function caisse(): BelongsTo
+    {
+        return $this->belongsTo(Caisse::class);
+    }
+
+    /**
+     * For a manual payout: the account debited.
+     */
+    public function debitedAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'debited_account_id');
+    }
+
+    /**
+     * Who the payout was paid to, whichever kind of beneficiary it is.
+     */
+    public function beneficiaryName(): string
+    {
+        return $this->ambassador?->full_name ?? $this->amicale?->name ?? '—';
     }
 
     public function earnings(): HasMany
@@ -66,6 +115,11 @@ class AmbassadorPayout extends Model
      */
     public function canBeSent(): bool
     {
+        // Manual payouts and amicale payouts are paid outside the app: Wave must never be called for them.
+        if ($this->is_manual || $this->amicale_id !== null) {
+            return false;
+        }
+
         if ($this->attempts_count >= self::MAX_ATTEMPTS) {
             return false;
         }

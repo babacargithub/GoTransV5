@@ -149,6 +149,22 @@ class Amicale extends Model
     }
 
     /**
+     * The commissions the amicale earned (see AmbassadorEarning: amicales share the ambassadors' ledger).
+     */
+    public function earnings(): HasMany
+    {
+        return $this->hasMany(AmbassadorEarning::class);
+    }
+
+    /**
+     * What the company already paid the amicale, newest first.
+     */
+    public function payouts(): HasMany
+    {
+        return $this->hasMany(AmbassadorPayout::class)->latest('paid_at')->latest('id');
+    }
+
+    /**
      * Public URL of the amicale's logo, relative to the host being browsed so it loads on every site domain.
      */
     public function getLogoUrlAttribute(): ?string

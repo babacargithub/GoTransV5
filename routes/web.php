@@ -34,6 +34,7 @@ use App\Livewire\BackOffice\AmbassadorPayoutList;
 use App\Livewire\BackOffice\AmbassadorRewardRuleList;
 use App\Livewire\BackOffice\AmbassadorStatistics;
 use App\Livewire\BackOffice\AmicaleList;
+use App\Livewire\BackOffice\AmicalePaymentList;
 use App\Livewire\BackOffice\AppParamsPage;
 use App\Livewire\BackOffice\BusBookings;
 use App\Livewire\BackOffice\CaisseBalancesPage;
@@ -285,6 +286,7 @@ Route::middleware(['auth', RejectExternalPartnerAccounts::class])->prefix('back-
     Route::get('ambassadeurs/regles-de-recompense', AmbassadorRewardRuleList::class)->name('ambassador-reward-rules.index');
     Route::get('ambassadeurs/documents', AmbassadorDocumentList::class)->name('ambassador-documents.index');
     Route::get('amicales', AmicaleList::class)->name('amicales.index');
+    Route::get('amicales/paiements', AmicalePaymentList::class)->name('amicale-payments.index');
     Route::get('clients', CustomerList::class)->name('customers.index');
     Route::get('clients/categories', CustomerCategoryList::class)->name('customer-categories.index');
     Route::get('clients/etiquettes', CustomerTagList::class)->name('customer-tags.index');

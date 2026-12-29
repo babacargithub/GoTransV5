@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * One line of an ambassador's earnings ledger. Amounts are snapshotted at creation, so
@@ -21,6 +22,7 @@ class AmbassadorEarning extends Model
 
     protected $fillable = [
         'ambassador_id',
+        'amicale_id',
         'type',
         'amount',
         'status',
@@ -55,9 +57,27 @@ class AmbassadorEarning extends Model
         ];
     }
 
+    /**
+     * A line belongs either to an ambassador or to an amicale, never both and never neither: the database enforces
+     * it where it can (MySQL 8+), this guard enforces it everywhere.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (AmbassadorEarning $earning): void {
+            if (($earning->ambassador_id === null) === ($earning->amicale_id === null)) {
+                throw new LogicException('An earning belongs to exactly one of an ambassador or an amicale.');
+            }
+        });
+    }
+
     public function ambassador(): BelongsTo
     {
         return $this->belongsTo(Ambassador::class);
+    }
+
+    public function amicale(): BelongsTo
+    {
+        return $this->belongsTo(Amicale::class);
     }
 
     public function sourceAmbassador(): BelongsTo
@@ -73,6 +93,14 @@ class AmbassadorEarning extends Model
     public function payout(): BelongsTo
     {
         return $this->belongsTo(AmbassadorPayout::class, 'ambassador_payout_id');
+    }
+
+    /**
+     * Lines earned by ambassadors, leaving out the ones earned by amicales.
+     */
+    public function scopeOfAmbassadors(Builder $query): Builder
+    {
+        return $query->whereNotNull('ambassador_id');
     }
 
     /**

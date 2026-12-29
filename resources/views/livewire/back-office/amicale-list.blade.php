@@ -5,9 +5,17 @@
             <flux:text class="mt-1">Les amicales partenaires, leur site et leur commission par billet</flux:text>
         </div>
 
-        <flux:button variant="primary" icon="plus" wire:click="openCreateAmicale">
-            Ajouter une amicale
-        </flux:button>
+        <div class="flex flex-wrap justify-end gap-2">
+            @if (\App\Enums\PermissionName::ManageAmicalePayments->allowedForCurrentUser())
+                <flux:button icon="banknotes" :href="route('back-office.amicale-payments.index')" wire:navigate>
+                    Paiements
+                </flux:button>
+            @endif
+
+            <flux:button variant="primary" icon="plus" wire:click="openCreateAmicale">
+                Ajouter une amicale
+            </flux:button>
+        </div>
     </div>
 
     <x-flash-toasts />
