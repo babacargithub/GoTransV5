@@ -2,12 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AccountType;
 use App\Enums\AmbassadorEarningStatus;
 use App\Enums\PermissionName;
 use App\Livewire\BackOffice\AmbassadorEarningsDialog;
 use App\Livewire\BackOffice\AmbassadorPayoutList;
+use App\Models\Account;
+use App\Models\AccountTransaction;
 use App\Models\Ambassador;
 use App\Models\AmbassadorEarning;
+use App\Models\Amicale;
+use App\Services\AccountService;
+use App\Services\AmbassadorCommissionAccountingService;
+use App\Services\AmbassadorEarningService;
+use App\Services\DepartProfitAllocationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -130,5 +138,166 @@ class AmbassadorEarningsValidationTest extends TestCase
             ->call('approveSelectedEarnings');
 
         $this->assertSame(AmbassadorEarningStatus::Pending, $earning->fresh()->status);
+    }
+
+    // ---------------------------------------------------------------- cancelling commissions
+
+    private function chargesAccount(bool $isActive = true): Account
+    {
+        return Account::query()->updateOrCreate(
+            ['name' => DepartProfitAllocationService::CHARGES_ACCOUNT_NAME],
+            ['account_type' => AccountType::Management, 'is_active' => $isActive],
+        );
+    }
+
+    /**
+     * A pending commission whose amount is already set aside in the commissions account.
+     */
+    private function createReservedPendingEarning(int $amount, Ambassador|Amicale|null $beneficiary = null): AmbassadorEarning
+    {
+        $accountService = app(AccountService::class);
+        $accountService->credit($accountService->getOrCreateTicketSalesAccount(), $amount, 'Test funding');
+
+        $earningFactory = AmbassadorEarning::factory();
+        $earning = ($beneficiary instanceof Amicale ? $earningFactory->forAmicale($beneficiary) : $earningFactory->for($beneficiary ?? Ambassador::factory()->create()))
+            ->create(['amount' => $amount]);
+        app(AmbassadorCommissionAccountingService::class)->reserveEarning($earning);
+
+        return $earning;
+    }
+
+    public function test_cancelling_commissions_gives_their_reserved_amount_to_the_charges_account(): void
+    {
+        $chargesAccount = $this->chargesAccount();
+        $ambassador = Ambassador::factory()->create();
+        $cancelledEarning = $this->createReservedPendingEarning(400, $ambassador);
+        $keptEarning = AmbassadorEarning::factory()->for($ambassador)->create(['amount' => 250]);
+        $commissionsAccount = app(AccountService::class)->getOrCreateAmbassadorCommissionsAccount();
+        $chargesBalanceBefore = $chargesAccount->fresh()->balance;
+        $commissionsBalanceBefore = $commissionsAccount->fresh()->balance;
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        Livewire::actingAs($user)->test(AmbassadorEarningsDialog::class, ['ambassadorId' => $ambassador->id, 'validationMode' => true])
+            ->set('selectedEarningIds', [$cancelledEarning->id])
+            ->set('cancellationReason', 'Réservation frauduleuse')
+            ->call('cancelSelectedEarnings')
+            ->assertHasNoErrors()
+            ->assertDispatched('ambassador-earnings-approved');
+
+        $this->assertSame(AmbassadorEarningStatus::Cancelled, $cancelledEarning->fresh()->status);
+        $this->assertNotNull($cancelledEarning->fresh()->cancelled_at);
+        $this->assertSame(AmbassadorEarningStatus::Pending, $keptEarning->fresh()->status);
+        $this->assertSame($chargesBalanceBefore + 400, $chargesAccount->fresh()->balance);
+        $this->assertSame($commissionsBalanceBefore - 400, $commissionsAccount->fresh()->balance);
+        $releaseTransactions = AccountTransaction::query()
+            ->where('reference_type', AmbassadorCommissionAccountingService::RELEASE_REFERENCE_TYPE)
+            ->where('reference_id', $cancelledEarning->id)
+            ->get();
+        $this->assertCount(2, $releaseTransactions);
+        $this->assertStringContainsString('Réservation frauduleuse', $releaseTransactions->first()->label);
+    }
+
+    public function test_the_automatic_release_never_moves_a_manually_cancelled_commission_a_second_time(): void
+    {
+        $chargesAccount = $this->chargesAccount();
+        $earning = $this->createReservedPendingEarning(400);
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+        app(AmbassadorEarningService::class)->cancelEarningsManually($earning->ambassador, [$earning->id], $user, 'Test annulation');
+        $chargesBalanceAfterCancellation = $chargesAccount->fresh()->balance;
+
+        $this->assertFalse(app(AmbassadorCommissionAccountingService::class)->releaseEarning($earning->fresh()));
+        $this->assertSame($chargesBalanceAfterCancellation, $chargesAccount->fresh()->balance);
+    }
+
+    public function test_cancelling_a_commission_that_was_never_set_aside_moves_no_money(): void
+    {
+        $chargesAccount = $this->chargesAccount();
+        $ambassador = Ambassador::factory()->create();
+        $earning = AmbassadorEarning::factory()->for($ambassador)->create(['amount' => 300]);
+        $chargesBalanceBefore = $chargesAccount->fresh()->balance;
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        Livewire::actingAs($user)->test(AmbassadorEarningsDialog::class, ['ambassadorId' => $ambassador->id, 'validationMode' => true])
+            ->set('cancellationReason', 'Doublon constaté')
+            ->call('cancelSelectedEarnings')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AmbassadorEarningStatus::Cancelled, $earning->fresh()->status);
+        $this->assertSame($chargesBalanceBefore, $chargesAccount->fresh()->balance);
+        $this->assertSame(0, AccountTransaction::query()->where('reference_type', AmbassadorCommissionAccountingService::RELEASE_REFERENCE_TYPE)->where('reference_id', $earning->id)->count());
+    }
+
+    public function test_an_amicale_commission_can_be_cancelled_the_same_way(): void
+    {
+        $chargesAccount = $this->chargesAccount();
+        $amicale = Amicale::factory()->create();
+        $earning = $this->createReservedPendingEarning(300, $amicale);
+        $chargesBalanceBefore = $chargesAccount->fresh()->balance;
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        Livewire::actingAs($user)->test(AmbassadorEarningsDialog::class, ['amicaleId' => $amicale->id, 'validationMode' => true])
+            ->set('cancellationReason', 'Erreur de saisie')
+            ->call('cancelSelectedEarnings')
+            ->assertHasNoErrors();
+
+        $this->assertSame(AmbassadorEarningStatus::Cancelled, $earning->fresh()->status);
+        $this->assertSame($chargesBalanceBefore + 300, $chargesAccount->fresh()->balance);
+    }
+
+    public function test_cancelling_needs_the_cancel_permission_and_a_reason(): void
+    {
+        $this->chargesAccount();
+        $ambassador = Ambassador::factory()->create();
+        $earning = AmbassadorEarning::factory()->for($ambassador)->create();
+        $approverOnly = $this->createUserWithPermissions([PermissionName::ApproveAmbassadorEarnings->value]);
+        $canceller = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        Livewire::actingAs($approverOnly)->test(AmbassadorEarningsDialog::class, ['ambassadorId' => $ambassador->id, 'validationMode' => true])
+            ->set('cancellationReason', 'Motif suffisant')
+            ->call('cancelSelectedEarnings');
+        $this->assertSame(AmbassadorEarningStatus::Pending, $earning->fresh()->status);
+
+        Livewire::actingAs($canceller)->test(AmbassadorEarningsDialog::class, ['ambassadorId' => $ambassador->id, 'validationMode' => true])
+            ->set('cancellationReason', 'abc')
+            ->call('cancelSelectedEarnings')
+            ->assertHasErrors('cancellationReason');
+        $this->assertSame(AmbassadorEarningStatus::Pending, $earning->fresh()->status);
+    }
+
+    public function test_a_missing_or_deactivated_charges_account_refuses_the_cancellation_and_cancels_nothing(): void
+    {
+        $this->chargesAccount(isActive: false);
+        $ambassador = Ambassador::factory()->create();
+        $reservedEarning = $this->createReservedPendingEarning(400, $ambassador);
+        $unreservedEarning = AmbassadorEarning::factory()->for($ambassador)->create();
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        Livewire::actingAs($user)->test(AmbassadorEarningsDialog::class, ['ambassadorId' => $ambassador->id, 'validationMode' => true])
+            ->set('cancellationReason', 'Motif suffisant')
+            ->call('cancelSelectedEarnings')
+            ->assertHasErrors('cancellation');
+
+        $this->assertSame(AmbassadorEarningStatus::Pending, $reservedEarning->fresh()->status);
+        $this->assertSame(AmbassadorEarningStatus::Pending, $unreservedEarning->fresh()->status);
+    }
+
+    public function test_only_pending_unpaid_commissions_of_the_beneficiary_can_be_cancelled(): void
+    {
+        $this->chargesAccount();
+        $ambassador = Ambassador::factory()->create();
+        $approvedEarning = AmbassadorEarning::factory()->for($ambassador)->approved()->create();
+        $otherAmbassadorEarning = AmbassadorEarning::factory()->for(Ambassador::factory()->create())->create();
+        $user = $this->createUserWithPermissions([PermissionName::CancelAmbassadorEarnings->value]);
+
+        $cancelledCount = app(AmbassadorEarningService::class)->cancelEarningsManually(
+            $ambassador,
+            [$approvedEarning->id, $otherAmbassadorEarning->id],
+            $user,
+            'Test annulation',
+        );
+
+        $this->assertSame(0, $cancelledCount);
+        $this->assertSame(AmbassadorEarningStatus::Approved, $approvedEarning->fresh()->status);
+        $this->assertSame(AmbassadorEarningStatus::Pending, $otherAmbassadorEarning->fresh()->status);
     }
 }

@@ -53,7 +53,7 @@
         <div class="overflow-x-auto">
             <flux:table>
                 <flux:table.columns>
-                    @if ($this->canApproveEarnings())
+                    @if ($this->canApproveEarnings() || $this->canCancelEarnings())
                         <flux:table.column>
                             <flux:checkbox wire:click="toggleAllPendingOfPage" aria-label="Sélectionner les gains en attente de la page" />
                         </flux:table.column>
@@ -67,7 +67,7 @@
                 <flux:table.rows>
                     @foreach ($earningsToDisplay as $earning)
                         <flux:table.row wire:key="dialog-earning-{{ $earning->id }}">
-                            @if ($this->canApproveEarnings())
+                            @if ($this->canApproveEarnings() || $this->canCancelEarnings())
                                 <flux:table.cell>
                                     @if ($earning->status === \App\Enums\AmbassadorEarningStatus::Pending)
                                         <flux:checkbox wire:model.live="selectedEarningIds" value="{{ $earning->id }}" aria-label="Sélectionner ce gain" />
@@ -117,6 +117,28 @@
                     wire:loading.attr="disabled"
                     wire:target="approveSelectedEarnings"
                 >Approuver la sélection</flux:button>
+            </div>
+        </div>
+    @endif
+    @if ($this->canCancelEarnings() && count($selectedEarningIds) > 0)
+        <div class="space-y-3 rounded-lg border border-red-200 p-4 dark:border-red-900">
+            <flux:field>
+                <flux:label>Motif de l'annulation ({{ count($selectedEarningIds) }} commission(s) cochée(s))</flux:label>
+                <flux:description>Les commissions cochées ne seront jamais payées : le montant mis de côté pour elles retourne au compte Charges.</flux:description>
+                <flux:input wire:model="cancellationReason" placeholder="Ex. réservation frauduleuse" />
+                <flux:error name="cancellationReason" />
+                <flux:error name="cancellation" />
+            </flux:field>
+
+            <div class="flex justify-end">
+                <flux:button
+                    variant="danger"
+                    icon="x-mark"
+                    wire:click="cancelSelectedEarnings"
+                    wire:confirm="Annuler {{ count($selectedEarningIds) }} commission(s) ? Elles ne seront jamais payées et leur montant retournera au compte Charges. Cette action est définitive."
+                    wire:loading.attr="disabled"
+                    wire:target="cancelSelectedEarnings"
+                >Annuler les commissions</flux:button>
             </div>
         </div>
     @endif

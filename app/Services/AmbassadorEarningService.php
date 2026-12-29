@@ -6,6 +6,7 @@ use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorEarningType;
 use App\Enums\AmbassadorStatus;
 use App\Enums\AmicalePartnershipType;
+use App\Exceptions\InsufficientAccountBalanceException;
 use App\Jobs\RecordAmbassadorCommissionReserveJob;
 use App\Jobs\ReleaseAmbassadorCommissionReserveJob;
 use App\Models\Ambassador;
@@ -18,6 +19,7 @@ use App\Models\Customer;
 use App\Models\Depart;
 use App\Models\User;
 use DomainException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -306,6 +308,51 @@ class AmbassadorEarningService
                 'approved_by_user_id' => $approvedBy->id,
                 'early_approval_reason' => $reason,
             ]);
+    }
+
+    /**
+     * Cancels by hand some pending lines of one ambassador or amicale: they are never paid, and the amount that was
+     * set aside for them goes to the "Charges" account. Each line is cancelled and its money moved in the same
+     * transaction, so a refusal (Charges account missing, commissions account short) cancels nothing. Lines that are
+     * not pending, already in a payout, or of someone else are skipped.
+     *
+     * @param  list<int>  $earningIds
+     * @return int number of lines cancelled
+     *
+     * @throws DomainException when the money could not be moved; nothing is cancelled in that case
+     */
+    public function cancelEarningsManually(Ambassador|Amicale $beneficiary, array $earningIds, User $cancelledBy, string $reason): int
+    {
+        if ($earningIds === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($beneficiary, $earningIds, $cancelledBy, $reason): int {
+            $earningsToCancel = AmbassadorEarning::query()
+                ->where($beneficiary instanceof Amicale ? 'amicale_id' : 'ambassador_id', $beneficiary->id)
+                ->where('status', AmbassadorEarningStatus::Pending)
+                ->whereNull('ambassador_payout_id')
+                ->whereIn('id', $earningIds)
+                ->lockForUpdate()
+                ->get();
+
+            $accounting = app(AmbassadorCommissionAccountingService::class);
+
+            foreach ($earningsToCancel as $earningToCancel) {
+                $earningToCancel->update([
+                    'status' => AmbassadorEarningStatus::Cancelled,
+                    'cancelled_at' => now(),
+                ]);
+
+                try {
+                    $accounting->releaseCancelledEarningToChargesAccount($earningToCancel, $reason, $cancelledBy->id);
+                } catch (InsufficientAccountBalanceException $insufficientBalance) {
+                    throw new DomainException($insufficientBalance->getMessage());
+                }
+            }
+
+            return $earningsToCancel->count();
+        });
     }
 
     /**

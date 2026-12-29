@@ -7,10 +7,12 @@ use App\Enums\AmbassadorEarningStatus;
 use App\Enums\AmbassadorPayoutStatus;
 use App\Enums\CaisseCode;
 use App\Exceptions\InsufficientAccountBalanceException;
+use App\Models\Account;
 use App\Models\AccountTransaction;
 use App\Models\AmbassadorEarning;
 use App\Models\AmbassadorPayout;
 use App\Models\Caisse;
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +93,49 @@ class AmbassadorCommissionAccountingService
                 referenceId: $lockedEarning->id,
                 towardsCommissions: false,
             );
+
+            return true;
+        });
+    }
+
+    /**
+     * Gives the reserved amount of a commission that was just cancelled by hand to the "Charges" account instead of
+     * TicketSales (an internal transfer: neither revenue nor expense). Same release reference as {@see releaseEarning()},
+     * so the automatic release never moves the same commission a second time. Does nothing when the commission was
+     * never reserved or is already released: there is then no money to move.
+     *
+     * @return bool whether a transfer was recorded now
+     *
+     * @throws DomainException when the Charges account is missing or deactivated
+     * @throws InsufficientAccountBalanceException when the commissions account no longer holds the amount
+     */
+    public function releaseCancelledEarningToChargesAccount(AmbassadorEarning $earning, string $reason, ?int $cancelledByUserId): bool
+    {
+        return DB::transaction(function () use ($earning, $reason, $cancelledByUserId): bool {
+            $lockedEarning = AmbassadorEarning::query()->lockForUpdate()->findOrFail($earning->id);
+
+            if ($lockedEarning->status !== AmbassadorEarningStatus::Cancelled
+                || ! $this->hasTransaction(self::RESERVE_REFERENCE_TYPE, $lockedEarning->id)
+                || $this->hasTransaction(self::RELEASE_REFERENCE_TYPE, $lockedEarning->id)) {
+                return false;
+            }
+
+            $chargesAccount = Account::query()
+                ->where('name', DepartProfitAllocationService::CHARGES_ACCOUNT_NAME)
+                ->lockForUpdate()
+                ->first();
+
+            if ($chargesAccount === null || ! $chargesAccount->is_active) {
+                throw new DomainException('Le compte « '.DepartProfitAllocationService::CHARGES_ACCOUNT_NAME.' » est introuvable ou désactivé : aucune commission n\'a été annulée.');
+            }
+
+            $commissionsAccount = $this->accountService->getOrCreateAmbassadorCommissionsAccount();
+            Account::query()->whereKey($commissionsAccount->id)->lockForUpdate()->first();
+
+            $label = "Commission annulée, montant versé aux charges : {$lockedEarning->label} ({$reason})";
+
+            $this->accountService->debit($commissionsAccount, $lockedEarning->amount, $label, self::RELEASE_REFERENCE_TYPE, $lockedEarning->id, $cancelledByUserId, AccountTransactionCategory::Internal);
+            $this->accountService->credit($chargesAccount, $lockedEarning->amount, $label, self::RELEASE_REFERENCE_TYPE, $lockedEarning->id, $cancelledByUserId, AccountTransactionCategory::Internal);
 
             return true;
         });
