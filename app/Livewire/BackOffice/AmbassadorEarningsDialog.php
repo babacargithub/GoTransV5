@@ -9,6 +9,7 @@ use App\Models\AmbassadorEarning;
 use App\Models\Amicale;
 use App\Services\AmbassadorEarningService;
 use App\Services\AmbassadorPerformanceService;
+use DomainException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -47,6 +48,8 @@ class AmbassadorEarningsDialog extends Component
     public array $selectedEarningIds = [];
 
     public string $approvalReason = '';
+
+    public string $cancellationReason = '';
 
     public function mount(?int $ambassadorId = null, bool $validationMode = false, ?int $amicaleId = null): void
     {
@@ -130,6 +133,59 @@ class AmbassadorEarningsDialog extends Component
         $this->selectedEarningIds = count(array_diff($pendingIdsOfPage, array_map('intval', $this->selectedEarningIds))) === 0
             ? []
             : $pendingIdsOfPage;
+    }
+
+    public function canCancelEarnings(): bool
+    {
+        return PermissionName::CancelAmbassadorEarnings->allowedForCurrentUser();
+    }
+
+    /**
+     * Cancels the ticked pending lines: they will never be paid and the amount set aside for them goes to the
+     * "Charges" account. Same selection as the approval, but needs its own permission and a reason.
+     */
+    public function cancelSelectedEarnings(AmbassadorEarningService $earningService): void
+    {
+        if (! $this->canCancelEarnings()) {
+            session()->flash('error', PermissionName::CancelAmbassadorEarnings->unauthorizedMessage());
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'selectedEarningIds' => ['required', 'array', 'min:1'],
+            'selectedEarningIds.*' => ['integer'],
+            'cancellationReason' => ['required', 'string', 'min:5', 'max:255'],
+        ], attributes: [
+            'selectedEarningIds' => 'gains sélectionnés',
+            'cancellationReason' => "motif de l'annulation",
+        ]);
+
+        $cancelledEarningsCount = 0;
+
+        try {
+            foreach (array_chunk(array_map('intval', $validated['selectedEarningIds']), self::MAX_EARNINGS_APPROVED_AT_ONCE) as $earningIdsChunk) {
+                $cancelledEarningsCount += $earningService->cancelEarningsManually(
+                    $this->beneficiary,
+                    $earningIdsChunk,
+                    auth()->user(),
+                    $validated['cancellationReason'],
+                );
+            }
+        } catch (DomainException $businessRuleViolation) {
+            $this->addError('cancellation', "{$businessRuleViolation->getMessage()} ({$cancelledEarningsCount} gain(s) déjà annulé(s) avant l'erreur.)");
+            unset($this->earnings, $this->pendingEarnings);
+
+            return;
+        }
+
+        $this->reset(['selectedEarningIds', 'cancellationReason']);
+        unset($this->earnings, $this->pendingEarnings);
+        $this->dispatch('ambassador-earnings-approved', ambassadorId: $this->ambassadorId, amicaleId: $this->amicaleId);
+
+        session()->flash('status', $cancelledEarningsCount === 0
+            ? 'Aucun gain en attente à annuler dans la sélection.'
+            : "{$cancelledEarningsCount} gain(s) annulé(s) : le montant réservé est retourné au compte Charges.");
     }
 
     public function approveSelectedEarnings(AmbassadorEarningService $earningService): void
